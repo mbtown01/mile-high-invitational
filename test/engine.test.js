@@ -55,6 +55,11 @@ const html = fs.readFileSync(htmlPath, 'utf8');
 const script = html.match(/<script>([\s\S]*)<\/script>/)[1].replace(/\nrender\(\);/, '');
 eval(script);
 
+// The rest of this suite exercises the app as the editor. Without this, EDITOR defaults to
+// false (no location.search, no cached token in this harness), which would silently no-op
+// every mutating action call below instead of failing loudly.
+EDITOR = true;
+
 function reset() {
   for (let r = 1; r <= 6; r++) for (const k of KEYS) S.scores[r][k] = new Array(18).fill(null);
   ROUNDS.forEach(r => { S.tees[r.n] = r.dflt; });
@@ -294,6 +299,48 @@ section('tripAutoIdx / fmtCountdown / directions link');
   const encoded = encodeURIComponent(addr.address);
   ok('directions URL encodes the address without throwing',
      ('https://maps.apple.com/?daddr=' + encoded).startsWith('https://maps.apple.com/?daddr='));
+}
+
+// ---------------------------------------------------------------- editor/viewer sync
+
+section('editTokenFrom');
+eq('no search string', editTokenFrom(undefined), null);
+eq('empty search string', editTokenFrom(''), null);
+eq('plain token', editTokenFrom('?edit=abc123'), 'abc123');
+eq('token alongside another param', editTokenFrom('?foo=1&edit=abc123'), 'abc123');
+eq('token before another param', editTokenFrom('?edit=abc123&foo=1'), 'abc123');
+// decodeURIComponent is stubbed to identity in this harness (see stub section above), so this
+// only proves the regex extracts the right substring around the encoded value, not real decoding
+eq('URL-encoded token is extracted intact', editTokenFrom('?edit=' + encodeURIComponent('a b/c')), encodeURIComponent('a b/c'));
+eq('no edit param present', editTokenFrom('?foo=1'), null);
+
+section('applySynced');
+{
+  const cur = { players: DEF, scores: {}, locked: false, tees: dfltTees(), tab: 'card', round: 4, hole: 9, rules: false };
+  const untouched = applySynced(null, cur);
+  ok('null incoming is a no-op', untouched === cur && untouched.tab === 'card');
+
+  const incoming = {
+    players: { A: { name: 'X', index: 1 }, B: { name: 'Y', index: 2 }, C: { name: 'Z', index: 3 }, D: { name: 'W', index: 4 } },
+    scores: { fake: true }, locked: true, tees: { 1: 2 }
+  };
+  const merged = applySynced(incoming, cur);
+  eq('data fields are replaced', [merged.players, merged.scores, merged.locked, merged.tees],
+     [incoming.players, incoming.scores, incoming.locked, incoming.tees]);
+  eq('UI-position fields are left untouched', [merged.tab, merged.round, merged.hole, merged.rules],
+     ['card', 4, 9, false]);
+}
+
+section('Setup tab is hidden for viewers');
+reset();
+EDITOR = false;
+try {
+  ok('viewTabs excludes setup', !/setup/.test(viewTabs()));
+  S.tab = 'setup';
+  render();
+  eq('render redirects a cached setup tab away', S.tab, 'play');
+} finally {
+  EDITOR = true;
 }
 
 // ---------------------------------------------------------------- render smoke test

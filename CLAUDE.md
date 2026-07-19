@@ -10,17 +10,24 @@ The owner runs it on an iPhone as the sole scorekeeper. It must work with no sig
 in bright sun, one-handed.
 
 **The whole app is `mile_high_invitational.html`.** One file. No build step, no npm install, no
-framework, no external requests at runtime. That is a hard requirement, not a starting point —
-see "Constraints" below before proposing otherwise.
+framework. That is a hard requirement, not a starting point — see "Constraints" below before
+proposing otherwise. The one deliberate exception is the optional editor/viewer sync feature (see
+below): it adds a small Netlify Function as deploy-only tooling, but the app itself is still one
+dependency-free HTML file, and the owner's own editing workflow remains fully offline-capable —
+sync is a best-effort addition layered on top, never a requirement.
 
 ## Repository layout
 
 ```
-mile_high_invitational.html   the entire application (~48 KB)
+mile_high_invitational.html   the entire application (~57 KB)
 SPEC.md                       tournament rules + verified course data
 CLAUDE.md                     this file
 test/engine.test.js           node test harness — run this after every change
 tools/verify_courses.py       re-audits the source spreadsheet (needs openpyxl)
+netlify.toml                  deploy config: copies the HTML to dist/index.html, wires up
+                               netlify/functions/
+netlify/functions/sync.js     tiny read/write endpoint for editor→viewer score sync (Netlify
+                               Blobs-backed) — deploy-only, not part of the app file itself
 ```
 
 ## How to test
@@ -50,14 +57,21 @@ Everything lives in one `<script>` block, in this order:
    **`SCHEDULE`** sits right after it — same status (static, hardcoded, transcribed from the
    spreadsheet's Schedule tab), covering the whole trip's arrival/tee-times/hotels/departure.
 2. **State** — a single global `S`. Players, lock flag, selected tees, scores, UI position.
-3. **Storage** — three layers, see below.
+3. **Storage** — three layers, see below. Right after it: **editor/viewer sync** — `EDIT_TOKEN`/
+   `EDITOR` (identity, from a `?edit=` URL token), `pushState()`/`pullState()`/`applySynced()`
+   (best-effort push-on-save for the editor, poll-on-load for viewers, hitting the
+   `netlify/functions/sync.js` endpoint). See the "Constraints" offline carve-out above.
 4. **Engine** — `R()`, `ch()`, `pipsOf()`, `net()`, `stbl()`, `computeRound()`, `standings()`,
    plus `tripAutoIdx()`/`tripIdxNow()`/`fmtCountdown()` for the Trip tab. All pure functions of
    `S` (and, for the trip helpers, the wall clock).
 5. **Render** — `viewTrip()`, `viewPlay()`, `viewCard()`, `viewStand()`, `viewSetup()` return
    HTML strings. Full re-render on every interaction. No virtual DOM, no diffing, no event
-   listeners — inline `onclick` handlers calling global functions.
-6. **Actions** — mutate `S`, call `render()`.
+   listeners — inline `onclick` handlers calling global functions. `viewTabs()`/`render()` hide
+   the Setup tab and redirect away from it whenever `!EDITOR`.
+6. **Actions** — mutate `S`, call `render()`. The data-mutating ones (`setTee`, `bump`, `setPar`,
+   `setName`, `setIdx`, `toggleLock`, `wipe`, `restore`) start with `if(!EDITOR)return;` — cheap
+   defense in depth, though the real security boundary is the server-side token check in
+   `netlify/functions/sync.js`, since a client-side flag can always be bypassed via devtools.
 
 ### The `R(n)` indirection matters
 
@@ -89,10 +103,16 @@ they texted themselves days earlier.
 
 ## Constraints — check before proposing changes
 
-- **No dependencies, no build, one file.** The user AirDrops this to a phone and adds it to the
-  home screen. Anything requiring npm, bundling, or a second file breaks the deployment model.
-- **Must work offline.** No CDN fonts, no external CSS, no API calls. System font stack only
-  (`-apple-system` for UI, `ui-monospace` for all numerals).
+- **No dependencies, no build, one file.** The app itself is still exactly one dependency-free
+  HTML file — nothing about editing it locally requires npm, bundling, or a second file. The
+  `netlify/functions/` directory is deploy-only backend tooling for the optional viewer-sync
+  feature; it never runs on the user's device and the app has zero import/require of it.
+- **Must work offline for the editor.** No CDN fonts, no external CSS. System font stack only
+  (`-apple-system` for UI, `ui-monospace` for all numerals). The one sanctioned exception is
+  `pushState()`/`pullState()` (search the script for "sync: single editor"), which are
+  best-effort, fire-and-forget, and never block or gate any editing action — the editor's
+  save/load/backup-code path is completely unaffected by being offline. Don't add any other
+  network call without the same guarantee.
 - **Sun readability governs colour.** Palette is "Fairway": warm ivory ground, spruce `#17693F`
   for team 1, plum `#7A2456` for team 2. Colour means *team identity only* — never decoration.
   Two rules that are easy to break accidentally:
@@ -108,7 +128,7 @@ they texted themselves days earlier.
 
 | Decision | Reasoning |
 |---|---|
-| Single scorekeeper, one device | Multi-device needs a backend and accounts, and breaks with no signal. User explicitly deferred this. |
+| Single scorekeeper, one device *for editing* | Deliberately revisited once the app was on Netlify: viewers can now watch scores live (see `EDITOR`/`pushState`/`pullState`), but writes are still single-writer, gated by a server-checked secret token (`?edit=` query param), not a shared-write model. The original worry — a backend, accounts, and breaking with no signal — is why the editor's path stays fully local-first; sync is additive, not a replacement. |
 | Gross score entry, net computed | User wants to look back at gross later. Never ask the user for net. |
 | Full handicap allocation, not relative to low man | Matches the source spreadsheet exactly, verified across 432 holes. |
 | Round pairings rotate front/back in rounds 2 and 4 | Confirmed by the user against ambiguous spreadsheet wording. See SPEC. |
@@ -132,13 +152,17 @@ calculation.
 
 ## Known open items
 
-- Not yet hosted. Recommended: drag the file onto vercel.com/drop or Netlify Drop for an https
-  origin, which makes `localStorage` fully reliable and lets "Add to Home Screen" behave as a
-  proper standalone web app.
+- Hosted on Netlify (connected to the GitHub repo, auto-deploys on push to `main`), via
+  `netlify.toml`. This makes `localStorage` fully reliable and lets "Add to Home Screen" behave as
+  a proper standalone web app.
 - No service worker. Offline currently relies on the browser cache plus home-screen behaviour.
 - Not tested on the actual device in actual sun. Open questions: whether the score steppers are
   fast enough with a glove on, and whether the plum reads too strong outdoors.
-- Ideas raised but not built: putts/fairways tracking, multi-device sync.
+- There's a stray, stale root-level `index.html` in the repo (predates the Trip tab and the
+  `dist/`-based Netlify build) — worth deleting once the `netlify.toml` build is confirmed
+  working, to avoid two divergent copies of the app.
+- Ideas raised but not built: putts/fairways tracking, multiple editors (current sync is one
+  editor, many read-only viewers).
 
 ## Style notes
 

@@ -1,0 +1,6 @@
+[build]
+  command = "mkdir -p dist && cp mile_high_invitational.html dist/index.html"
+  publish = "dist"
+
+[functions]
+  directory = "netlify/functions"

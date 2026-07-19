@@ -181,6 +181,7 @@ nav.tabs .g{font-family:var(--mono);font-size:15px;line-height:1}
 </head>
 <body>
 
+<div id="syncbar"></div>
 <div id="app" class="wrap"></div>
 
 <nav class="tabs wrap" id="tabs"></nav>
@@ -429,8 +430,27 @@ function save(){
     catch(e){STORE.ok=false}
   }
   try{history.replaceState(null,"","#"+encode(S))}catch(e){}
+  pushState();
 }
 var S=load();
+
+/* ---------- sync: single editor, read-only viewers ---------- */
+function editTokenFrom(search){
+  if(!search)return null;
+  var m=/[?&]edit=([^&]+)/.exec(search);
+  return m?decodeURIComponent(m[1]):null;
+}
+var EDIT_TOKEN=(function(){
+  var fromUrl=(typeof location!=="undefined")?editTokenFrom(location.search):null;
+  if(fromUrl){
+    if(STORE.ok){try{localStorage.setItem("mhi_edit_token",fromUrl)}catch(e){}}
+    if(typeof window!=="undefined"){try{history.replaceState(null,"",location.pathname+location.hash)}catch(e){}}
+    return fromUrl;
+  }
+  if(STORE.ok){try{return localStorage.getItem("mhi_edit_token")}catch(e){return null}}
+  return null;
+})();
+var EDITOR=!!EDIT_TOKEN;
 
 /* ---------- engine ---------- */
 function ch(pk,r){
@@ -645,6 +665,7 @@ var $=function(id){return document.getElementById(id)};
 function esc(s){return String(s).replace(/[&<>]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;"}[c]})}
 
 function render(){
+  if(!EDITOR&&S.tab==="setup")S.tab="play";
   var app=$("app");
   if(S.tab==="trip")app.innerHTML=viewTrip();
   else if(S.tab==="play")app.innerHTML=viewPlay();
@@ -652,12 +673,15 @@ function render(){
   else if(S.tab==="stand")app.innerHTML=viewStand();
   else app.innerHTML=viewSetup();
   $("tabs").innerHTML=viewTabs();
+  $("syncbar").innerHTML=EDITOR?'<div class="banner">Editor mode</div>'
+    :'<div class="banner">Viewing live'+(_syncedAt?' &middot; updated '+new Date(_syncedAt).toLocaleTimeString():'')+'</div>';
   var st=document.querySelector(".strip");
   if(st){var c=st.querySelector(".cur");if(c)c.scrollIntoView({block:"nearest",inline:"center"})}
   save();
 }
 function viewTabs(){
   var t=[["trip","\u{1F9ED}","Trip"],["play","\u26F3","Play"],["card","\u25A6","Card"],["stand","\u2691","Standings"],["setup","\u2699","Setup"]];
+  if(!EDITOR)t=t.filter(function(x){return x[0]!=="setup"});
   return t.map(function(x){return '<button class="'+(S.tab===x[0]?"on":"")+'" onclick="go(\''+x[0]+'\')"><span class="g">'+x[1]+'</span>'+x[2]+'</button>'}).join("");
 }
 function go(t){S.tab=t;render()}
@@ -708,7 +732,7 @@ function viewTrip(){
 function viewPlay(){
   var r=R(S.round),h=S.hole-1,c=computeRound(S.round);
   var out='<header>';
-  if(!STORE.ok)out='<div class="banner">This device isn\'t saving automatically. Open Setup and copy your backup code after each round.</div><header>';
+  if(!STORE.ok&&EDITOR)out='<div class="banner">This device isn\'t saving automatically. Open Setup and copy your backup code after each round.</div><header>';
   out+='<div class="hdr-top"><div><div class="eyebrow">Round '+r.n+' · '+r.day+'</div>';
   out+='<h1>'+esc(r.course)+'</h1></div><div class="eyebrow" style="text-align:right">'+r.tee+'<br>'+r.yds+' yds</div></div>';
   out+='<button class="rulebar" onclick="toggleRules()"><span class="rb-tag">Rules</span>'+
@@ -719,7 +743,7 @@ function viewPlay(){
     var lk=hasScores(S.round), rr=ROUNDS[S.round-1];
     out+='<div class="rl"><div class="rk">Tees</div><div class="rv"><div class="teesel">';
     rr.tees.forEach(function(t,i){
-      out+='<button class="tb '+(i===r.teeIdx?"on":"")+(lk?" lk":"")+'" onclick="setTee('+i+')">'+
+      out+='<button class="tb '+(i===r.teeIdx?"on":"")+(lk?" lk":"")+'" '+(EDITOR?'onclick="setTee('+i+')"':'')+'>'+
            '<b>'+esc(t.name)+'</b><i>'+t.yds+'</i><i>'+t.rating+'/'+t.slope+'</i></button>';
     });
     out+='</div><div class="teenote'+(lk?" locked":"")+'">'+(lk
@@ -760,14 +784,14 @@ function viewPlay(){
       if(isCapped(S.round,k,h))out+=' &middot; capped';
     }
     out+='</div></div>';
-    out+='<div class="step"><button class="sbtn" onclick="bump(\''+k+'\',-1)">&minus;</button>';
-    out+='<button class="val '+(g===null?"empty":isCapped(S.round,k,h)?"capped":"")+'" onclick="setPar(\''+k+'\')">'+(g===null?r.pars[h]:g)+'</button>';
-    out+='<button class="sbtn" onclick="bump(\''+k+'\',1)">+</button></div></div>';
+    out+='<div class="step"><button class="sbtn" '+(EDITOR?'onclick="bump(\''+k+'\',-1)"':'')+'>&minus;</button>';
+    out+='<button class="val '+(g===null?"empty":isCapped(S.round,k,h)?"capped":"")+'" '+(EDITOR?'onclick="setPar(\''+k+'\')"':'')+'>'+(g===null?r.pars[h]:g)+'</button>';
+    out+='<button class="sbtn" '+(EDITOR?'onclick="bump(\''+k+'\',1)"':'')+'>+</button></div></div>';
   });
   out+='</div>';
 
   out+=statusHtml(r,c,h);
-  if(c.complete)out+='<div class="banner" style="cursor:pointer" onclick="go(\'setup\')">Round '+r.n+' is complete. Tap here to copy a backup code.</div>';
+  if(c.complete&&EDITOR)out+='<div class="banner" style="cursor:pointer" onclick="go(\'setup\')">Round '+r.n+' is complete. Tap here to copy a backup code.</div>';
   out+='<div class="sec"><div class="muted" style="text-align:center">Points so far this round: '+
     KEYS.map(function(k){return esc(S.players[k].name)+" "+fmtP(c.pts[k])}).join(" &middot; ")+'</div></div>';
   return out;
@@ -970,6 +994,7 @@ function tripGo(i){tripSel=i;render()}
 function tripNow(){tripSel=null;render()}
 function toggleRules(){S.rules=!S.rules;render()}
 function setTee(i){
+  if(!EDITOR)return;
   var n=S.round;
   if(hasScores(n)){alert("Scores are already entered for this round, so the tees are locked. Erase this round's scores first if you really need to change them.");return}
   if(i===S.tees[n])return;
@@ -980,28 +1005,33 @@ function setRound(n){S.round=n;S.hole=1;render()}
 function jump(h){S.hole=h;render()}
 function hop(d){var v=S.hole+d;if(v<1||v>18)return;S.hole=v;render()}
 function bump(k,d){
+  if(!EDITOR)return;
   var h=S.hole-1,r=R(S.round),cur=gross(S.round,k,h);
   var v=(cur===null)?r.pars[h]+d:cur+d;
   if(v<1)v=1; if(v>15)v=15;
   S.scores[S.round][k][h]=v;render();
 }
 function setPar(k){
+  if(!EDITOR)return;
   var h=S.hole-1,r=R(S.round);
   S.scores[S.round][k][h]=(gross(S.round,k,h)===null)?r.pars[h]:null;
   render();
 }
-function setName(k,v){S.players[k].name=v.trim()||S.players[k].name;render()}
-function setIdx(k,v){var f=parseFloat(v);if(!isNaN(f)){S.players[k].index=f}render()}
+function setName(k,v){if(!EDITOR)return;S.players[k].name=v.trim()||S.players[k].name;render()}
+function setIdx(k,v){if(!EDITOR)return;var f=parseFloat(v);if(!isNaN(f)){S.players[k].index=f}render()}
 function toggleLock(){
+  if(!EDITOR)return;
   if(!S.locked&&!confirm("Lock handicaps? Course handicaps freeze for the whole tournament."))return;
   S.locked=!S.locked;render();
 }
 function wipe(){
+  if(!EDITOR)return;
   if(!confirm("Erase every score in all six rounds? This cannot be undone."))return;
   for(var i=1;i<=6;i++){S.scores[i]={};for(var k=0;k<4;k++)S.scores[i][KEYS[k]]=new Array(18).fill(null)}
   render();
 }
 function restore(){
+  if(!EDITOR)return;
   var el=$("rest");if(!el)return;
   var code=el.value.trim();
   if(!code){alert("Paste a backup code first.");return}
@@ -1047,6 +1077,30 @@ function showExport(){
   $("expbox").innerHTML='<textarea readonly onclick="this.select()">'+esc(L.join("\n"))+'</textarea><div class="muted" style="text-align:center">Tap to select, then copy.</div>';
 }
 function pad(s,n){s=String(s);while(s.length<n)s+=" ";return s}
+
+function pushState(){
+  if(!EDITOR||typeof window==="undefined")return;
+  fetch("/api/sync",{method:"POST",headers:{"x-edit-token":EDIT_TOKEN},body:encode(S)}).catch(function(){});
+}
+function applySynced(incoming,cur){
+  if(!incoming)return cur;
+  cur.players=incoming.players; cur.scores=incoming.scores;
+  cur.locked=incoming.locked; cur.tees=incoming.tees;
+  return cur;
+}
+var _syncedAt=0;
+function pullState(){
+  if(EDITOR||typeof window==="undefined")return;
+  fetch("/api/sync").then(function(r){return r.text()}).then(function(t){
+    var incoming=t?decode(t):null;
+    if(incoming){applySynced(incoming,S);_syncedAt=Date.now();render()}
+  }).catch(function(){});
+}
+if(typeof window!=="undefined"&&!EDITOR){
+  pullState();
+  var _syncTick=setInterval(pullState,20000);
+  if(_syncTick&&_syncTick.unref)_syncTick.unref();
+}
 
 /* keep the trip countdown live without a per-second timer; harmless off the trip tab */
 var _tripTick=setInterval(function(){if(S.tab==="trip")render()},30000);
