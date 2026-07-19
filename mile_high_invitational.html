@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Mile High">
+<meta name="theme-color" content="#F3EEE2">
+<title>Mile High Invitational</title>
+<style>
+:root{
+  --ink:#1A1F1B; --ink2:#55594D; --ink3:#7E7C68;
+  --paper:#F3EEE2; --card:#FFFDF8; --line:#DED4BC; --line2:#BEB094;
+  --t1:#17693F; --t1bg:#E9F4EC;
+  --t2:#7A2456; --t2bg:#DDB6CB;
+  --gold:#7A5A00; --goldbg:#F7E9C4;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  font-family:var(--sans);background:var(--paper);color:var(--ink);
+  font-size:16px;line-height:1.4;-webkit-text-size-adjust:100%;
+  padding-bottom:calc(64px + var(--safe-b));
+  overscroll-behavior-y:contain;
+}
+button{font-family:inherit;font-size:inherit;color:inherit;background:none;border:none;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--t2);outline-offset:2px}
+.eyebrow{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink3);font-weight:600}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.wrap{max-width:560px;margin:0 auto}
+
+/* header */
+header{background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px 0;position:sticky;top:0;z-index:20}
+.hdr-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.hdr-top h1{margin:2px 0 0;font-size:17px;font-weight:600;letter-spacing:-.01em}
+.hdr-sub{font-size:12px;color:var(--ink2);margin:1px 0 8px}
+
+/* hole strip — the signature */
+.strip{display:flex;gap:3px;padding:0 0 9px;overflow-x:auto;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.pip{flex:1 0 auto;min-width:15px;height:26px;border-radius:3px;background:var(--paper);
+  border:1px solid var(--line);font-family:var(--mono);font-size:10px;color:var(--ink3);
+  display:flex;align-items:center;justify-content:center;transition:transform .12s}
+.pip.done{background:var(--line);color:var(--ink2);border-color:var(--line2)}
+.pip.w1{background:var(--t1bg);border-color:var(--t1);color:var(--t1)}
+.pip.w2{background:var(--t2bg);border-color:var(--t2);color:var(--t2)}
+.pip.cur{outline:2px solid var(--ink);outline-offset:1px;color:var(--ink);font-weight:700}
+.pip.brk{margin-right:7px}
+
+/* tee selector */
+.teesel{display:flex;gap:5px;width:100%}
+.tb{flex:1;min-width:0;border:1px solid var(--line2);border-radius:7px;padding:7px 3px;background:var(--card);
+  display:flex;flex-direction:column;align-items:center;gap:2px}
+.tb b{font-size:11.5px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tb i{font-style:normal;font-family:var(--mono);font-size:9.5px;color:var(--ink3)}
+.tb.on{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.tb.on i{color:var(--card);opacity:.72}
+.tb.lk{opacity:.5}
+.teenote{font-size:11.5px;color:var(--ink3);margin-top:6px;display:flex;align-items:center;gap:5px}
+.teenote.locked{color:var(--gold)}
+
+/* rules */
+.rulebar{display:flex;width:100%;align-items:center;gap:9px;background:var(--paper);
+  border:1px solid var(--line2);border-radius:8px;padding:8px 10px;margin:4px 0 10px;text-align:left}
+.rulebar:active{background:var(--line)}
+.rb-tag{flex:0 0 auto;font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;
+  background:var(--ink);color:var(--card);padding:3px 7px;border-radius:3px}
+.rb-txt{flex:1;min-width:0;font-size:13px;font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rulebar .chev{flex:0 0 auto;font-size:12px;color:var(--ink2)}
+.rulepanel{background:var(--card);border-bottom:1px solid var(--line2)}
+.rl{display:flex;gap:10px;padding:9px 16px;border-top:1px solid var(--line);align-items:flex-start}
+.rl:first-child{border-top:none}
+.rk{flex:0 0 68px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink3);font-weight:700;padding-top:2px}
+.rv{flex:1;font-size:13px;line-height:1.45;color:var(--ink)}
+.rclose{display:block;width:100%;padding:11px;font-size:12px;font-weight:600;color:var(--ink2);
+  border-top:1px solid var(--line);background:var(--paper)}
+
+/* hole bar */
+.holebar{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--line)}
+.nav{width:46px;height:46px;flex:0 0 auto;border:1px solid var(--line2);border-radius:10px;background:var(--card);
+  display:flex;align-items:center;justify-content:center;font-size:20px;color:var(--ink2)}
+.nav:active{background:var(--paper)}
+.nav[disabled]{opacity:.28}
+.holeinfo{flex:1;text-align:center}
+.holeinfo .h{font-family:var(--mono);font-size:26px;font-weight:600;letter-spacing:-.02em;line-height:1.1}
+.holeinfo .m{font-size:11.5px;color:var(--ink2);letter-spacing:.02em}
+
+/* player rows */
+.rows{background:var(--card);border-bottom:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:8px;padding:11px 16px;border-top:1px solid var(--line)}
+.row:first-child{border-top:none}
+.row .who{flex:1;min-width:0}
+.nm{font-size:15px;font-weight:600;letter-spacing:-.01em;display:flex;align-items:center;gap:6px}
+.tag{font-size:9.5px;font-weight:700;letter-spacing:.08em;padding:2px 5px;border-radius:3px;text-transform:uppercase}
+.tag.t1{background:var(--t1bg);color:var(--t1)}
+.tag.t2{background:var(--t2bg);color:var(--t2)}
+.dots{display:inline-flex;gap:2px;margin-left:1px}
+.dot{width:5px;height:5px;border-radius:50%;background:var(--ink2)}
+.sub{font-size:12px;color:var(--ink2);margin-top:1px;font-family:var(--mono)}
+.sub.best{color:var(--t1);font-weight:600}
+.sub.best2{color:var(--t2);font-weight:600}
+.step{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.sbtn{width:42px;height:42px;border:1px solid var(--line2);border-radius:10px;background:var(--card);
+  font-size:21px;color:var(--ink2);display:flex;align-items:center;justify-content:center}
+.sbtn:active{background:var(--paper)}
+.val{width:44px;height:42px;border-radius:10px;font-family:var(--mono);font-size:23px;font-weight:600;
+  display:flex;align-items:center;justify-content:center;background:var(--paper);border:1px solid transparent}
+.val.empty{color:var(--ink3);font-weight:400;background:transparent;border:1px dashed var(--line2)}
+.val.capped{background:var(--goldbg);color:var(--gold)}
+
+/* status */
+.status{padding:11px 16px;font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+.status.n{background:var(--card);color:var(--ink2)}
+.status.a{background:var(--t1bg);color:var(--t1)}
+.status.b{background:var(--t2bg);color:var(--t2)}
+.status strong{font-weight:600}
+
+/* generic */
+.sec{padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:12px}
+.card h2{margin:0;padding:11px 14px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink2);
+  border-bottom:1px solid var(--line);font-weight:600;background:var(--card)}
+.line{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 14px;border-top:1px solid var(--line);font-size:14px}
+.line:first-of-type{border-top:none}
+.muted{color:var(--ink2);font-size:12.5px}
+.btn{display:block;width:100%;padding:13px;border:1px solid var(--line2);border-radius:10px;background:var(--card);
+  font-size:15px;font-weight:600;text-align:center;margin-top:10px}
+.btn:active{background:var(--paper)}
+.btn.warn{color:#8C2020;border-color:#E3C3C3}
+input[type=number],input[type=text]{width:88px;padding:9px 10px;border:1px solid var(--line2);border-radius:8px;
+  background:var(--card);font-family:var(--mono);font-size:16px;text-align:right;color:var(--ink)}
+input[type=text]{text-align:left;font-family:var(--sans);width:120px}
+input[disabled]{background:var(--paper);color:var(--ink2)}
+textarea{width:100%;height:220px;font-family:var(--mono);font-size:11px;border:1px solid var(--line2);
+  border-radius:8px;padding:10px;background:var(--card);color:var(--ink)}
+
+/* round picker */
+.rpick{display:flex;gap:6px;overflow-x:auto;padding:10px 16px 12px;scrollbar-width:none;background:var(--paper)}
+.rpick::-webkit-scrollbar{display:none}
+.rp{flex:0 0 auto;padding:8px 13px;border:1px solid var(--line2);border-radius:999px;background:var(--card);
+  font-size:13px;font-weight:600;white-space:nowrap;color:var(--ink2)}
+.rp.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.rp .d{font-family:var(--mono);font-size:10px;opacity:.65;margin-left:4px}
+
+/* scorecard grid */
+.gridwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.sc{border-collapse:collapse;font-family:var(--mono);font-size:11.5px;white-space:nowrap}
+table.sc th,table.sc td{border:1px solid var(--line);padding:4px 0;text-align:center;min-width:25px;height:26px}
+table.sc th.nm,table.sc td.nm{position:sticky;left:0;background:var(--card);text-align:left;padding:4px 8px;
+  min-width:60px;font-family:var(--sans);font-size:12px;font-weight:600;z-index:2;border-right:1px solid var(--line2)}
+table.sc thead th{background:var(--paper);font-weight:600;color:var(--ink2);font-size:10.5px}
+table.sc td.tot{background:var(--paper);font-weight:700;min-width:34px}
+table.sc td.gr{color:var(--ink3);font-size:10px}
+table.sc td.w{background:var(--t1bg);color:var(--t1);font-weight:700}
+table.sc td.w2{background:var(--t2bg);color:var(--t2);font-weight:700}
+table.sc td.cap{color:var(--gold)}
+
+/* leaderboard */
+.lb{display:flex;align-items:center;gap:11px;padding:12px 14px;border-top:1px solid var(--line)}
+.lb:first-of-type{border-top:none}
+.pos{width:22px;font-family:var(--mono);font-size:13px;color:var(--ink3);font-weight:600}
+.lb .who{flex:1;min-width:0}
+.lb .pts{font-family:var(--mono);font-size:21px;font-weight:700}
+.bar{height:4px;background:var(--line);border-radius:2px;margin-top:5px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ink)}
+
+/* tabs */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;background:var(--card);
+  border-top:1px solid var(--line2);padding-bottom:var(--safe-b)}
+nav.tabs button{flex:1;padding:9px 0 8px;font-size:10px;letter-spacing:.05em;text-transform:uppercase;
+  font-weight:600;color:var(--ink3);display:flex;flex-direction:column;align-items:center;gap:3px}
+nav.tabs button.on{color:var(--ink)}
+nav.tabs .g{font-family:var(--mono);font-size:15px;line-height:1}
+.hide{display:none}
+.banner{background:var(--goldbg);color:var(--gold);font-size:12.5px;padding:9px 16px;text-align:center;border-bottom:1px solid #E8DBBE}
+</style>
+</head>
+<body>
+
+<div id="app" class="wrap"></div>
+
+<nav class="tabs wrap" id="tabs"></nav>
+
+<script>
+/* ---------- data ---------- */
+var ROUNDS=[
+ {n:1,short:"Best ball match play",day:"Sat PM",course:"Bear Dance",alw:0.9,fmt:"nassau-bb-match",fmtName:"Team Nassau best ball match play",teams:[["A","B"],["C","D"]],dflt:1,
+  tees:[
+  {name:"White/Gold",yds:5454,rating:65.2,slope:120,pos:"one shorter",par:72,
+   pars:[4,3,4,4,5,4,3,5,4,4,4,3,5,4,4,4,3,5],
+   idx:[3,17,13,11,7,15,9,5,1,14,6,16,8,12,4,10,18,2]},
+  {name:"White",yds:6085,rating:67.7,slope:129,pos:"closest to 6200",par:72,
+   pars:[4,3,4,4,5,4,3,5,4,4,4,3,5,4,4,4,3,5],
+   idx:[3,17,13,11,7,15,9,5,1,14,6,16,8,12,4,10,18,2]},
+  {name:"White/Blue",yds:6378,rating:69.2,slope:132,pos:"one longer",par:72,
+   pars:[4,3,4,4,5,4,3,5,4,4,4,3,5,4,4,4,3,5],
+   idx:[3,17,13,11,7,15,9,5,1,14,6,16,8,12,4,10,18,2]}
+  ]},
+ {n:2,short:"Singles Stableford",day:"Sun AM",course:"Plum Creek",alw:0.95,fmt:"singles-stbl",fmtName:"Singles Stableford, two 9-hole matches",teams:[["A","C"],["B","D"]],dflt:1,
+  tees:[
+  {name:"White",yds:5819,rating:67.8,slope:122,pos:"one shorter",par:72,
+   pars:[4,3,4,4,5,4,3,5,4,4,5,3,4,4,5,4,3,4],
+   idx:[9,13,3,11,5,1,17,15,7,16,6,12,10,8,18,2,14,4]},
+  {name:"Blue/White",yds:6138,rating:69.4,slope:128,pos:"closest to 6200",par:72,
+   pars:[4,3,4,4,5,4,3,5,4,4,5,3,4,4,5,4,3,4],
+   idx:[9,13,3,11,5,1,17,15,7,16,6,12,10,8,18,2,14,4]},
+  {name:"Blue",yds:6458,rating:70.9,slope:136,pos:"one longer",par:72,
+   pars:[4,3,4,4,5,4,3,5,4,4,5,3,4,4,5,4,3,4],
+   idx:[9,13,3,11,5,1,17,15,7,16,6,12,10,8,18,2,14,4]}
+  ]},
+ {n:3,short:"Best ball Stableford",day:"Sun PM",course:"Arrowhead",alw:0.85,fmt:"nassau-bb-stbl",fmtName:"Team Nassau best ball Stableford",teams:[["A","C"],["B","D"]],dflt:1,
+  tees:[
+  {name:"Silver Fox",yds:5902,rating:67.8,slope:132,pos:"one shorter",par:70,
+   pars:[4,5,3,4,4,4,4,4,3,4,3,4,3,4,4,5,3,5],
+   idx:[8,2,10,6,14,4,16,12,18,3,17,1,9,13,5,11,7,15]},
+  {name:"Arrowhead",yds:6302,rating:69.9,slope:135,pos:"closest to 6200",par:70,
+   pars:[4,5,3,4,4,4,4,4,3,4,3,4,3,4,4,5,3,5],
+   idx:[8,2,10,6,14,4,16,12,18,3,17,1,9,13,5,11,7,15]},
+  {name:"Black Bear",yds:6636,rating:72,slope:139,pos:"one longer",par:70,
+   pars:[4,5,3,4,4,4,4,4,3,4,3,4,3,4,4,5,3,5],
+   idx:[8,2,10,6,14,4,16,12,18,3,17,1,9,13,5,11,7,15]}
+  ]},
+ {n:4,short:"Singles match play",day:"Mon AM",course:"Fossil Trace",alw:1.0,fmt:"singles-match",fmtName:"Singles match play, two 9-hole matches",teams:[["A","D"],["B","C"]],dflt:1,
+  tees:[
+  {name:"Trike",yds:5925,rating:67.9,slope:122,pos:"one shorter",par:72,
+   pars:[5,4,3,4,3,4,4,4,5,4,3,5,4,3,5,3,4,5],
+   idx:[3,13,15,5,17,9,11,7,1,10,16,4,8,14,2,18,12,6]},
+  {name:"Blue",yds:6241,rating:69,slope:131,pos:"closest to 6200",par:72,
+   pars:[5,4,3,4,3,4,4,4,5,4,3,5,4,3,5,3,4,5],
+   idx:[3,13,15,5,17,9,11,7,1,10,16,4,8,14,2,18,12,6]},
+  {name:"T-Rex",yds:6577,rating:70.9,slope:137,pos:"one longer",par:72,
+   pars:[5,4,3,4,3,4,4,4,5,4,3,5,4,3,5,3,4,5],
+   idx:[3,13,15,5,17,9,11,7,1,10,16,4,8,14,2,18,12,6]}
+  ]},
+ {n:5,short:"Aggregate net stroke",day:"Mon PM",course:"West Woods",alw:0.95,fmt:"nassau-agg",fmtName:"Team Nassau aggregate net stroke play",teams:[["A","D"],["B","C"]],dflt:1,
+  tees:[
+  {name:"Iron/Silver",yds:5949,rating:68.2,slope:125,pos:"one shorter",par:72,
+   pars:[4,3,5,4,5,4,4,4,3,4,5,4,4,5,3,4,3,4],
+   idx:[13,17,1,5,3,7,11,9,15,12,4,10,6,2,18,8,16,14]},
+  {name:"Iron",yds:6252,rating:69.4,slope:131,pos:"closest to 6200",par:72,
+   pars:[4,3,5,4,5,4,4,4,3,4,5,4,4,5,3,4,3,4],
+   idx:[13,17,1,5,3,7,11,9,15,12,4,10,6,2,18,8,16,14]},
+  {name:"Copper/Iron",yds:6503,rating:70.8,slope:139,pos:"one longer",par:72,
+   pars:[4,3,5,4,5,4,4,4,3,4,5,4,4,5,3,4,3,4],
+   idx:[13,17,1,5,3,7,11,9,15,12,4,10,6,2,18,8,16,14]}
+  ]},
+ {n:6,short:"Individual net medal",day:"Tue AM",course:"Colorado National",alw:0.95,fmt:"medal",fmtName:"Individual net medal championship",teams:null,dflt:1,
+  tees:[
+  {name:"Copper/Silver",yds:5894,rating:67.4,slope:115,pos:"one shorter",par:72,
+   pars:[4,5,4,4,3,4,5,4,3,4,4,5,4,3,5,3,4,4],
+   idx:[13,5,3,15,7,1,9,11,17,12,2,8,14,10,4,16,18,6]},
+  {name:"Copper",yds:6087,rating:68.3,slope:119,pos:"closest to 6200",par:72,
+   pars:[4,5,4,4,3,4,5,4,3,4,4,5,4,3,5,3,4,4],
+   idx:[13,5,3,15,7,1,9,11,17,12,2,8,14,10,4,16,18,6]},
+  {name:"Gold/Copper",yds:6444,rating:70.1,slope:126,pos:"one longer",par:72,
+   pars:[4,5,4,4,3,4,5,4,3,4,4,5,4,3,5,3,4,4],
+   idx:[13,5,3,15,7,1,9,11,17,12,2,8,14,10,4,16,18,6]}
+  ]},
+];
+var KEYS=["A","B","C","D"];
+var DEF={A:{name:"Mike",index:18.7},B:{name:"Mark",index:4.9},C:{name:"Noah",index:10.3},D:{name:"Nate",index:14.2}};
+function dfltTees(){var o={};ROUNDS.forEach(function(r){o[r.n]=r.dflt});return o}
+var _rc={};
+function R(n){
+  var r=ROUNDS[n-1], ti=(S&&S.tees&&S.tees[n]!==undefined)?S.tees[n]:r.dflt;
+  if(ti<0||ti>=r.tees.length)ti=r.dflt;
+  var k=n+":"+ti;
+  if(_rc[k])return _rc[k];
+  var t=r.tees[ti];
+  _rc[k]={n:r.n,short:r.short,day:r.day,course:r.course,alw:r.alw,fmt:r.fmt,fmtName:r.fmtName,
+    teams:r.teams,teeIdx:ti,tee:t.name,yds:t.yds,rating:t.rating,slope:t.slope,par:t.par,pars:t.pars,idx:t.idx};
+  return _rc[k];
+}
+var _pc={};
+function pipsCached(pk,r){
+  var k=r.n+":"+r.teeIdx+":"+pk+":"+S.players[pk].index;
+  if(_pc[k])return _pc[k];
+  _pc[k]=pipsOf(pk,r); return _pc[k];
+}
+function hasScores(n){
+  for(var i=0;i<4;i++)for(var h=0;h<18;h++)if(S.scores[n][KEYS[i]][h]!==null)return true;
+  return false;
+}
+
+/* ---------- storage: 3 layers ----------
+   1. localStorage      survives quit/reboot when origin is http(s)
+   2. URL hash          survives reload/bookmark, works even on file://
+   3. backup code       manual, survives anything
+*/
+var STORE={ok:false};
+try{localStorage.setItem("mhi_probe","1");localStorage.removeItem("mhi_probe");STORE.ok=true}catch(e){STORE.ok=false}
+var mem=null;
+
+var C36="0123456789abcdefghijklmnopqrstuvwxyz";
+function clean(s){return String(s).replace(/[|~#]/g,"")}
+function encode(s){
+  var out="MHI2|";
+  out+=KEYS.map(function(k){return clean(s.players[k].name)}).join("~")+"|";
+  out+=KEYS.map(function(k){return s.players[k].index}).join("~")+"|";
+  out+=(s.locked?"L":"U")+"|";
+  out+=KEYS.length?ROUNDS.map(function(r){return (s.tees&&s.tees[r.n]!==undefined)?s.tees[r.n]:r.dflt}).join(""):"";
+  out+="|";
+  var g="";
+  for(var r=1;r<=6;r++)for(var i=0;i<4;i++)for(var h=0;h<18;h++){
+    var v=s.scores[r][KEYS[i]][h];
+    g+=(v===null||v===undefined)?".":C36.charAt(v);
+  }
+  return out+g;
+}
+function decode(str){
+  try{
+    var p=str.split("|");
+    var v2=(p[0]==="MHI2");
+    if((p[0]!=="MHI1"&&!v2)||p.length<5)return null;
+    var nm=p[1].split("~"),ix=p[2].split("~"),g=v2?p[5]:p[4];
+    if(g.length!==432)return null;
+    var s=blank();
+    KEYS.forEach(function(k,i){
+      if(nm[i])s.players[k].name=nm[i];
+      var f=parseFloat(ix[i]);if(!isNaN(f))s.players[k].index=f;
+    });
+    s.locked=(p[3]==="L");
+    if(v2&&p[4])ROUNDS.forEach(function(r,i){var t=parseInt(p[4].charAt(i),10);if(!isNaN(t)&&t>=0&&t<r.tees.length)s.tees[r.n]=t});
+    var c=0;
+    for(var r=1;r<=6;r++)for(var i2=0;i2<4;i2++)for(var h=0;h<18;h++){
+      var ch2=g.charAt(c++);
+      s.scores[r][KEYS[i2]][h]=(ch2===".")?null:C36.indexOf(ch2);
+    }
+    return s;
+  }catch(e){return null}
+}
+function blank(){
+  var s={players:JSON.parse(JSON.stringify(DEF)),locked:false,scores:{},tab:"play",round:1,hole:1,rules:true,saved:0,tees:dfltTees()};
+  for(var i=1;i<=6;i++){s.scores[i]={};for(var k=0;k<4;k++)s.scores[i][KEYS[k]]=new Array(18).fill(null)}
+  return s;
+}
+function load(){
+  var s=null;
+  if(STORE.ok){try{var r=localStorage.getItem("mhi_v1");if(r)s=JSON.parse(r)}catch(e){}}
+  if(!s&&typeof location!=="undefined"&&location.hash.length>10)s=decode(decodeURIComponent(location.hash.slice(1)));
+  if(!s&&mem)s=mem;
+  if(!s)s=blank();
+  if(!s.saved)s.saved=0;
+  return s;
+}
+function save(){
+  mem=S; _rc={}; _pc={};
+  if(STORE.ok){
+    try{localStorage.setItem("mhi_v1",JSON.stringify(S));S.saved=Date.now()}
+    catch(e){STORE.ok=false}
+  }
+  try{history.replaceState(null,"","#"+encode(S))}catch(e){}
+}
+var S=load();
+
+/* ---------- engine ---------- */
+function ch(pk,r){
+  var p=S.players[pk];
+  return Math.round((p.index*r.slope/113+(r.rating-r.par))*r.alw);
+}
+function pipsOf(pk,r){
+  var c=ch(pk,r),out=new Array(18).fill(0);
+  var order=[];for(var i=0;i<18;i++)order.push(i);
+  order.sort(function(a,b){return r.idx[a]-r.idx[b]});
+  if(c>0){for(var j=0;j<c;j++)out[order[j%18]]+=1}
+  else if(c<0){var rev=order.slice().reverse();for(var j2=0;j2<-c;j2++)out[rev[j2%18]]-=1}
+  return out;
+}
+function gross(rn,pk,h){var v=S.scores[rn][pk][h];return (v===null||v===undefined)?null:v}
+function rawNet(rn,pk,h){var g=gross(rn,pk,h);if(g===null)return null;return g-pipsCached(pk,R(rn))[h]}
+function net(rn,pk,h){
+  var g=gross(rn,pk,h);if(g===null)return null;
+  var r=R(rn);
+  return Math.min(g-pipsCached(pk,r)[h], r.pars[h]+2);
+}
+function isCapped(rn,pk,h){var a=rawNet(rn,pk,h);return a!==null&&a>R(rn).pars[h]+2}
+function stbl(rn,pk,h){var nv=net(rn,pk,h);if(nv===null)return null;return Math.max(0,R(rn).pars[h]+2-nv)}
+function segHoles(seg){return seg==="F"?[0,9]:seg==="B"?[9,18]:[0,18]}
+
+function teamNet(rn,tm,h){
+  var a=net(rn,tm[0],h),b=net(rn,tm[1],h);
+  if(a===null&&b===null)return null;
+  if(a===null)return b; if(b===null)return a;
+  return Math.min(a,b);
+}
+function teamAgg(rn,tm,h){
+  var a=net(rn,tm[0],h),b=net(rn,tm[1],h);
+  if(a===null||b===null)return null;
+  return a+b;
+}
+/* one match: holes list, valueFn(h)->[v1,v2], mode 'hole-low'|'hole-... ' */
+function runMatch(holes,valFn,lowWins,perHole){
+  var s1=0,s2=0,played=0;
+  for(var i=0;i<holes.length;i++){
+    var v=valFn(holes[i]);
+    if(v[0]===null||v[1]===null)continue;
+    played++;
+    if(perHole){
+      if(v[0]===v[1])continue;
+      var w=lowWins?(v[0]<v[1]):(v[0]>v[1]);
+      if(w)s1++;else s2++;
+    }else{s1+=v[0];s2+=v[1]}
+  }
+  return {s1:s1,s2:s2,played:played,total:holes.length};
+}
+function matchLabel(m,lowWins,perHole){
+  if(m.played===0)return{txt:"Not started",lead:0};
+  var d=perHole?(m.s1-m.s2):((lowWins?-1:1)*(m.s1-m.s2));
+  var rem=m.total-m.played;
+  if(d===0)return{txt:perHole?"All square":"Tied",lead:0};
+  var lead=d>0?1:2,mag=Math.abs(d);
+  if(perHole){
+    var t=(rem>0&&mag>rem)?(mag+"&"+rem):(mag+" up");
+    return{txt:t,lead:lead};
+  }
+  return{txt:"by "+mag,lead:lead};
+}
+
+function computeRound(rn){
+  var r=R(rn),pts={A:0,B:0,C:0,D:0},matches=[],i;
+  var perHole=(r.fmt==="nassau-bb-match"||r.fmt==="singles-match");
+  var lowWins=(r.fmt!=="nassau-bb-stbl"&&r.fmt!=="singles-stbl");
+
+  if(r.fmt==="medal"){
+    var tot=[],anyDone=true;
+    for(i=0;i<4;i++){
+      var k=KEYS[i],sum=0,pl=0;
+      for(var h=0;h<18;h++){var nv=net(rn,k,h);if(nv!==null){sum+=nv;pl++}}
+      if(pl<18)anyDone=false;
+      tot.push({k:k,net:sum,played:pl});
+    }
+    var pool=[8,4,2,1],sorted=tot.slice().sort(function(a,b){return a.net-b.net});
+    var gi=0;
+    while(gi<4){
+      var gj=gi;while(gj+1<4&&sorted[gj+1].net===sorted[gi].net)gj++;
+      var share=0;for(var q=gi;q<=gj;q++)share+=pool[q];
+      share=share/(gj-gi+1);
+      for(var q2=gi;q2<=gj;q2++)pts[sorted[q2].k]=share;
+      gi=gj+1;
+    }
+    if(tot[0].played===0){pts={A:0,B:0,C:0,D:0}}
+    return {pts:pts,matches:[],medal:sorted,complete:anyDone,fmt:"medal"};
+  }
+
+  if(r.fmt==="singles-stbl"||r.fmt==="singles-match"){
+    var t1=r.teams[0],t2=r.teams[1];
+    var pairs=[
+      {seg:"F",a:t1[0],b:t2[0]},{seg:"F",a:t1[1],b:t2[1]},
+      {seg:"B",a:t1[0],b:t2[1]},{seg:"B",a:t1[1],b:t2[0]}
+    ];
+    for(i=0;i<pairs.length;i++){
+      var p=pairs[i],sh=segHoles(p.seg),hs=[];
+      for(var x=sh[0];x<sh[1];x++)hs.push(x);
+      var vf=(r.fmt==="singles-stbl")
+        ?(function(pp){return function(h){return[stbl(rn,pp.a,h),stbl(rn,pp.b,h)]}})(p)
+        :(function(pp){return function(h){return[net(rn,pp.a,h),net(rn,pp.b,h)]}})(p);
+      var m=runMatch(hs,vf,lowWins,perHole);
+      var lab=matchLabel(m,lowWins,perHole);
+      var done=m.played===hs.length;
+      if(done){
+        if(lab.lead===0){pts[p.a]+=2;pts[p.b]+=2}
+        else if(lab.lead===1)pts[p.a]+=4;else pts[p.b]+=4;
+      }
+      matches.push({name:(p.seg==="F"?"Front 9":"Back 9")+" · "+S.players[p.a].name+" v "+S.players[p.b].name,
+        s1:m.s1,s2:m.s2,lead:lab.lead,txt:lab.txt,done:done,seg:p.seg,a:p.a,b:p.b,
+        side1:S.players[p.a].name,side2:S.players[p.b].name,worth:4});
+    }
+    var comp=matches.every(function(m){return m.done});
+    return {pts:pts,matches:matches,complete:comp,fmt:r.fmt};
+  }
+
+  /* nassau team formats */
+  var T1=r.teams[0],T2=r.teams[1],segs=["F","B","T"],names={F:"Front 9",B:"Back 9",T:"Total 18"};
+  var vfn;
+  if(r.fmt==="nassau-bb-match")vfn=function(h){return[teamNet(rn,T1,h),teamNet(rn,T2,h)]};
+  else if(r.fmt==="nassau-bb-stbl")vfn=function(h){
+    var a=teamNet(rn,T1,h),b=teamNet(rn,T2,h),pp=r.pars[h];
+    return[a===null?null:Math.max(0,pp+2-a),b===null?null:Math.max(0,pp+2-b)];
+  };
+  else vfn=function(h){return[teamAgg(rn,T1,h),teamAgg(rn,T2,h)]};
+
+  for(i=0;i<3;i++){
+    var sg=segs[i],shh=segHoles(sg),hl=[];
+    for(var y=shh[0];y<shh[1];y++)hl.push(y);
+    var mm=runMatch(hl,vfn,lowWins,perHole);
+    var ll=matchLabel(mm,lowWins,perHole);
+    var dn=mm.played===hl.length;
+    if(dn){
+      if(ll.lead===0){T1.forEach(function(k){pts[k]+=2});T2.forEach(function(k){pts[k]+=2})}
+      else if(ll.lead===1)T1.forEach(function(k){pts[k]+=4});
+      else T2.forEach(function(k){pts[k]+=4});
+    }
+    matches.push({name:names[sg],s1:mm.s1,s2:mm.s2,lead:ll.lead,txt:ll.txt,done:dn,seg:sg,
+      side1:S.players[T1[0]].name+" + "+S.players[T1[1]].name,
+      side2:S.players[T2[0]].name+" + "+S.players[T2[1]].name,worth:4});
+  }
+  return {pts:pts,matches:matches,complete:matches[2].done,fmt:r.fmt};
+}
+function totals(){
+  var t={A:0,B:0,C:0,D:0},per={};
+  for(var i=1;i<=6;i++){var c=computeRound(i);per[i]=c.pts;KEYS.forEach(function(k){t[k]+=c.pts[k]})}
+  return {t:t,per:per};
+}
+function roundNet(rn,pk){var s=0,any=false;for(var h=0;h<18;h++){var nv=net(rn,pk,h);if(nv!==null){s+=nv;any=true}}return any?s:9999}
+function standings(){
+  var tt=totals(),arr=KEYS.map(function(k){return{k:k,pts:tt.t[k],per:tt.per}});
+  arr.sort(function(a,b){
+    if(b.pts!==a.pts)return b.pts-a.pts;
+    var o=[6,4,2];
+    for(var i=0;i<3;i++){var d=roundNet(o[i],a.k)-roundNet(o[i],b.k);if(d)return d}
+    return 0;
+  });
+  return {arr:arr,per:tt.per};
+}
+function nmOf(k){return S.players[k].name}
+function pairsFor(r){
+  var t1=r.teams[0],t2=r.teams[1];
+  return {f:[[t1[0],t2[0]],[t1[1],t2[1]]],b:[[t1[0],t2[1]],[t1[1],t2[0]]]};
+}
+function rulesFor(r){
+  var L=[],p;
+  L.push(["Format",r.fmtName]);
+  L.push(["Course",r.course+"  \u00b7  "+r.tee+" tees  \u00b7  "+r.yds+" yds  \u00b7  "+r.rating+"/"+r.slope]);
+  if(r.teams){
+    if(r.fmt==="singles-stbl"||r.fmt==="singles-match"){
+      p=pairsFor(r);
+      L.push(["Front 9",p.f.map(function(x){return nmOf(x[0])+" v "+nmOf(x[1])}).join("  ·  ")]);
+      L.push(["Back 9",p.b.map(function(x){return nmOf(x[0])+" v "+nmOf(x[1])}).join("  ·  ")]);
+    }else{
+      L.push(["Teams",nmOf(r.teams[0][0])+" + "+nmOf(r.teams[0][1])+"   v   "+nmOf(r.teams[1][0])+" + "+nmOf(r.teams[1][1])]);
+    }
+  }
+  L.push(["Strokes",Math.round(r.alw*100)+"% of course handicap, allocated in full by stroke index"]);
+
+  if(r.fmt==="nassau-bb-match")
+    L.push(["The hole","The better net score of the two partners is the team score. Low team score wins the hole."]);
+  else if(r.fmt==="nassau-bb-stbl")
+    L.push(["The hole","The better net score of the two partners becomes the team score, then converts to Stableford points."]);
+  else if(r.fmt==="nassau-agg")
+    L.push(["The hole","Both partners' net scores are added together. Low combined total wins."]);
+  else if(r.fmt==="singles-match")
+    L.push(["The hole","Low net score wins the hole. Most holes won over the nine takes the match."]);
+  else if(r.fmt==="singles-stbl")
+    L.push(["The hole","Your net score converts to Stableford points. Highest nine-hole total takes the match."]);
+  else
+    L.push(["The round","Lowest 18-hole net total wins outright."]);
+
+  if(r.fmt==="singles-stbl"||r.fmt==="nassau-bb-stbl")
+    L.push(["Stableford","Net double bogey or worse 0  ·  bogey 1  ·  par 2  ·  birdie 3  ·  eagle 4"]);
+
+  if(r.fmt==="medal")
+    L.push(["Points","8 to the winner, then 4, 2 and 1. Players who tie split their pooled points. 15 to the field."]);
+  else if(r.teams&&(r.fmt.indexOf("nassau")===0))
+    L.push(["Points","Front 9, back 9 and total 18 are three separate matches. Each pays 4 points to every player on the winning side, or 2 each if tied. 12 available to you."]);
+  else
+    L.push(["Points","Each nine-hole match pays 4 points to the winner, or 2 each if tied. 8 available to you."]);
+
+  L.push(["Cap","No hole can score worse than net double bogey. The app applies it for you."]);
+  if(r.fmt==="medal")L.push(["Note","This round also breaks any tie in the overall standings."]);
+  return L;
+}
+function teamOf(r,pk){if(!r.teams)return 0;if(r.teams[0].indexOf(pk)>=0)return 1;if(r.teams[1].indexOf(pk)>=0)return 2;return 0}
+
+/* ---------- render ---------- */
+var $=function(id){return document.getElementById(id)};
+function esc(s){return String(s).replace(/[&<>]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;"}[c]})}
+
+function render(){
+  var app=$("app");
+  if(S.tab==="play")app.innerHTML=viewPlay();
+  else if(S.tab==="card")app.innerHTML=viewCard();
+  else if(S.tab==="stand")app.innerHTML=viewStand();
+  else app.innerHTML=viewSetup();
+  $("tabs").innerHTML=viewTabs();
+  var st=document.querySelector(".strip");
+  if(st){var c=st.querySelector(".cur");if(c)c.scrollIntoView({block:"nearest",inline:"center"})}
+  save();
+}
+function viewTabs(){
+  var t=[["play","\u26F3","Play"],["card","\u25A6","Card"],["stand","\u2691","Standings"],["setup","\u2699","Setup"]];
+  return t.map(function(x){return '<button class="'+(S.tab===x[0]?"on":"")+'" onclick="go(\''+x[0]+'\')"><span class="g">'+x[1]+'</span>'+x[2]+'</button>'}).join("");
+}
+function go(t){S.tab=t;render()}
+
+function viewPlay(){
+  var r=R(S.round),h=S.hole-1,c=computeRound(S.round);
+  var out='<header>';
+  if(!STORE.ok)out='<div class="banner">This device isn\'t saving automatically. Open Setup and copy your backup code after each round.</div><header>';
+  out+='<div class="hdr-top"><div><div class="eyebrow">Round '+r.n+' · '+r.day+'</div>';
+  out+='<h1>'+esc(r.course)+'</h1></div><div class="eyebrow" style="text-align:right">'+r.tee+'<br>'+r.yds+' yds</div></div>';
+  out+='<button class="rulebar" onclick="toggleRules()"><span class="rb-tag">Rules</span>'+
+       '<span class="rb-txt">'+esc(r.short)+'</span><span class="chev">'+(S.rules?"\u25B2":"\u25BC")+'</span></button>';
+  out+='<div class="strip">'+stripHtml(r,c)+'</div></header>';
+  if(S.rules){
+    out+='<div class="rulepanel">';
+    var lk=hasScores(S.round), rr=ROUNDS[S.round-1];
+    out+='<div class="rl"><div class="rk">Tees</div><div class="rv"><div class="teesel">';
+    rr.tees.forEach(function(t,i){
+      out+='<button class="tb '+(i===r.teeIdx?"on":"")+(lk?" lk":"")+'" onclick="setTee('+i+')">'+
+           '<b>'+esc(t.name)+'</b><i>'+t.yds+'</i><i>'+t.rating+'/'+t.slope+'</i></button>';
+    });
+    out+='</div><div class="teenote'+(lk?" locked":"")+'">'+(lk
+      ? '\u25C6 Locked \u2014 scores are already entered for this round'
+      : 'Par '+r.par+' \u00b7 tees can be changed until the first score is entered')+'</div></div></div>';
+    rulesFor(r).forEach(function(x){
+      out+='<div class="rl"><div class="rk">'+esc(x[0])+'</div><div class="rv">'+esc(x[1])+'</div></div>';
+    });
+    out+='<button class="rclose" onclick="toggleRules()">Hide rules \u25B2</button></div>';
+  }
+
+  out+='<div class="rpick">'+ROUNDS.map(function(x){
+    var cc=computeRound(x.n),done=0;
+    for(var hh=0;hh<18;hh++)if(gross(x.n,"A",hh)!==null)done++;
+    return '<button class="rp '+(x.n===S.round?"on":"")+'" onclick="setRound('+x.n+')">R'+x.n+' '+esc(x.course.split(" ")[0])+'<span class="d">'+done+'/18</span></button>'
+  }).join("")+'</div>';
+
+  out+='<div class="holebar"><button class="nav" onclick="hop(-1)" '+(S.hole===1?"disabled":"")+'>&#8249;</button>';
+  out+='<div class="holeinfo"><div class="h num">Hole '+S.hole+'</div><div class="m">Par '+r.pars[h]+' &middot; index '+r.idx[h]+'</div></div>';
+  out+='<button class="nav" onclick="hop(1)" '+(S.hole===18?"disabled":"")+'>&#8250;</button></div>';
+
+  /* order players by team for team rounds */
+  var order=r.teams?[r.teams[0][0],r.teams[0][1],r.teams[1][0],r.teams[1][1]]:KEYS;
+  var bestT1=r.teams?teamNet(S.round,r.teams[0],h):null, bestT2=r.teams?teamNet(S.round,r.teams[1],h):null;
+
+  out+='<div class="rows">';
+  order.forEach(function(k){
+    var pp=pipsCached(k,r)[h],g=gross(S.round,k,h),nv=net(S.round,k,h),tm=teamOf(r,k);
+    var dots="";for(var d=0;d<pp;d++)dots+='<span class="dot"></span>';
+    out+='<div class="row"><div class="who"><div class="nm">'+esc(S.players[k].name);
+    if(tm)out+=' <span class="tag t'+tm+'">'+(tm===1?"1":"2")+'</span>';
+    if(pp>0)out+='<span class="dots">'+dots+'</span>';
+    out+='</div><div class="sub'+((nv!==null&&tm===1&&nv===bestT1)?" best":(nv!==null&&tm===2&&nv===bestT2)?" best2":"")+'">';
+    if(nv===null)out+='ch '+ch(k,r);
+    else{
+      out+='net '+nv;
+      if(r.fmt==="singles-stbl"||r.fmt==="nassau-bb-stbl")out+=' &middot; '+stbl(S.round,k,h)+' pt'+(stbl(S.round,k,h)===1?"":"s");
+      if(isCapped(S.round,k,h))out+=' &middot; capped';
+    }
+    out+='</div></div>';
+    out+='<div class="step"><button class="sbtn" onclick="bump(\''+k+'\',-1)">&minus;</button>';
+    out+='<button class="val '+(g===null?"empty":isCapped(S.round,k,h)?"capped":"")+'" onclick="setPar(\''+k+'\')">'+(g===null?r.pars[h]:g)+'</button>';
+    out+='<button class="sbtn" onclick="bump(\''+k+'\',1)">+</button></div></div>';
+  });
+  out+='</div>';
+
+  out+=statusHtml(r,c,h);
+  if(c.complete)out+='<div class="banner" style="cursor:pointer" onclick="go(\'setup\')">Round '+r.n+' is complete. Tap here to copy a backup code.</div>';
+  out+='<div class="sec"><div class="muted" style="text-align:center">Points so far this round: '+
+    KEYS.map(function(k){return esc(S.players[k].name)+" "+fmtP(c.pts[k])}).join(" &middot; ")+'</div></div>';
+  return out;
+}
+function fmtP(v){return (Math.round(v*10)/10).toString()}
+
+function stripHtml(r,c){
+  var out="";
+  for(var i=0;i<18;i++){
+    var cls="pip";
+    var filled=KEYS.every(function(k){return gross(r.n,k,i)!==null});
+    if(filled){
+      cls+=" done";
+      if(r.teams){
+        var v;
+        if(r.fmt==="nassau-agg")v=[teamAgg(r.n,r.teams[0],i),teamAgg(r.n,r.teams[1],i)];
+        else v=[teamNet(r.n,r.teams[0],i),teamNet(r.n,r.teams[1],i)];
+        if(v[0]!==null&&v[1]!==null&&v[0]!==v[1])cls+=(v[0]<v[1]?" w1":" w2");
+      }
+    }
+    if(i===S.hole-1)cls+=" cur";
+    if(i===8)cls+=" brk";
+    out+='<button class="'+cls+'" onclick="jump('+(i+1)+')">'+(i+1)+'</button>';
+  }
+  return out;
+}
+function statusHtml(r,c,h){
+  if(r.fmt==="medal"){
+    var m=c.medal;
+    return '<div class="status n"><span>Net medal, through '+m[0].played+'</span><strong>'+
+      m.map(function(x){return esc(S.players[x.k].name)+" "+(x.played?x.net:"—")}).join(" &middot; ")+'</strong></div>';
+  }
+  var seg=h<9?"F":"B";
+  var rel=c.matches.filter(function(m){return m.seg===seg});
+  return rel.map(function(m){
+    var cls=m.lead===1?"a":m.lead===2?"b":"n";
+    var who=m.lead===1?m.side1:m.lead===2?m.side2:"";
+    return '<div class="status '+cls+'"><span>'+esc(m.name.split(" · ").pop())+'</span><strong>'+
+      (m.lead?esc(who)+" "+m.txt:m.txt)+'</strong></div>';
+  }).join("");
+}
+
+function viewCard(){
+  var r=R(S.round),c=computeRound(S.round);
+  var out='<header><div class="hdr-top"><div><div class="eyebrow">Round '+r.n+' scorecard</div><h1>'+esc(r.course)+'</h1></div></div>';
+  out+='<div class="hdr-sub">'+esc(r.fmtName)+' &middot; allowance '+Math.round(r.alw*100)+'%</div><div style="height:8px"></div></header>';
+  out+='<div class="rpick">'+ROUNDS.map(function(x){
+    return '<button class="rp '+(x.n===S.round?"on":"")+'" onclick="setRound('+x.n+')">R'+x.n+'</button>'}).join("")+'</div>';
+
+  out+='<div class="sec"><div class="card"><div class="gridwrap"><table class="sc">';
+  out+='<thead><tr><th class="nm">Hole</th>';
+  for(var i=1;i<=9;i++)out+='<th>'+i+'</th>';
+  out+='<th class="tot">Out</th>';
+  for(var i2=10;i2<=18;i2++)out+='<th>'+i2+'</th>';
+  out+='<th class="tot">In</th><th class="tot">Tot</th></tr>';
+  out+='<tr><th class="nm">Par</th>'+cells(r.pars,0,9)+'<th class="tot">'+sum(r.pars,0,9)+'</th>'+cells(r.pars,9,18)+'<th class="tot">'+sum(r.pars,9,18)+'</th><th class="tot">'+r.par+'</th></tr>';
+  out+='<tr><th class="nm">Index</th>'+cells(r.idx,0,9)+'<th class="tot"></th>'+cells(r.idx,9,18)+'<th class="tot"></th><th class="tot"></th></tr></thead><tbody>';
+
+  var order=r.teams?[r.teams[0][0],r.teams[0][1],r.teams[1][0],r.teams[1][1]]:KEYS;
+  order.forEach(function(k){
+    var isStbl=(r.fmt==="singles-stbl"||r.fmt==="nassau-bb-stbl");
+    out+='<tr><td class="nm">'+esc(S.players[k].name)+'<br><span style="font-weight:400;color:var(--ink3);font-size:10px">ch '+ch(k,r)+'</span></td>';
+    out+=rowCells(r,k,0,9,"net")+'<td class="tot">'+segSum(r,k,0,9)+'</td>'+rowCells(r,k,9,18,"net")+'<td class="tot">'+segSum(r,k,9,18)+'</td><td class="tot">'+segSum(r,k,0,18)+'</td></tr>';
+    out+='<tr><td class="nm" style="font-weight:400;color:var(--ink3);font-size:10.5px">'+(isStbl?"pts / gross":"gross")+'</td>';
+    out+=rowCells(r,k,0,9,isStbl?"stbl":"gross")+'<td class="tot gr">'+segSumG(r,k,0,9,isStbl)+'</td>'+rowCells(r,k,9,18,isStbl?"stbl":"gross")+'<td class="tot gr">'+segSumG(r,k,9,18,isStbl)+'</td><td class="tot gr">'+segSumG(r,k,0,18,isStbl)+'</td></tr>';
+  });
+  out+='</tbody></table></div></div>';
+
+  out+='<div class="card"><h2>Matches</h2>';
+  if(r.fmt==="medal"){
+    c.medal.forEach(function(x,i){
+      out+='<div class="line"><span><strong>'+esc(S.players[x.k].name)+'</strong> <span class="muted">net '+(x.played?x.net:"—")+' thru '+x.played+'</span></span><span class="num" style="font-weight:700">'+fmtP(c.pts[x.k])+'</span></div>';
+    });
+  }else{
+    c.matches.forEach(function(m){
+      var res=m.lead?esc(m.lead===1?m.side1:m.side2)+" "+m.txt:m.txt;
+      var pt=m.done?(m.lead?"4 / 0":"2 / 2"):"—";
+      out+='<div class="line"><span><strong>'+esc(m.name)+'</strong><br><span class="muted">'+res+'</span></span><span class="num">'+pt+'</span></div>';
+    });
+  }
+  out+='<div class="line" style="background:var(--paper)"><span class="eyebrow">Round points</span><span class="num" style="font-weight:700">'+
+    KEYS.map(function(k){return esc(S.players[k].name.slice(0,4))+" "+fmtP(c.pts[k])}).join("  ")+'</span></div></div>';
+  out+='</div>';
+  return out;
+}
+function cells(a,s,e){var o="";for(var i=s;i<e;i++)o+='<th>'+a[i]+'</th>';return o}
+function sum(a,s,e){var t=0;for(var i=s;i<e;i++)t+=a[i];return t}
+function rowCells(r,k,s,e,mode){
+  var o="",tm=teamOf(r,k);
+  for(var i=s;i<e;i++){
+    var cls="",txt="";
+    if(mode==="net"){
+      var nv=net(r.n,k,i);txt=nv===null?"":nv;
+      if(nv!==null&&r.teams){
+        var t1=teamNet(r.n,r.teams[0],i),t2=teamNet(r.n,r.teams[1],i);
+        if(t1!==null&&t2!==null){
+          if(tm===1&&nv===t1&&t1<t2)cls="w";
+          if(tm===2&&nv===t2&&t2<t1)cls="w2";
+        }
+      }
+      if(isCapped(r.n,k,i))cls+=" cap";
+    }else if(mode==="gross"){cls="gr";var g=gross(r.n,k,i);txt=g===null?"":g}
+    else{cls="gr";var sp=stbl(r.n,k,i),g2=gross(r.n,k,i);txt=(sp===null)?"":sp+"/"+g2}
+    o+='<td class="'+cls+'">'+txt+'</td>';
+  }
+  return o;
+}
+function segSum(r,k,s,e){var t=0,any=false;for(var i=s;i<e;i++){var nv=net(r.n,k,i);if(nv!==null){t+=nv;any=true}}return any?t:""}
+function segSumG(r,k,s,e,isStbl){var t=0,any=false;for(var i=s;i<e;i++){var v=isStbl?stbl(r.n,k,i):gross(r.n,k,i);if(v!==null){t+=v;any=true}}return any?t:""}
+
+function viewStand(){
+  var st=standings(),max=Math.max(1,st.arr[0].pts);
+  var out='<header><div class="hdr-top"><div><div class="eyebrow">Overall</div><h1>Mile High Invitational</h1></div></div><div class="hdr-sub">119 field points &middot; 60 available per player</div><div style="height:8px"></div></header>';
+  out+='<div class="sec"><div class="card">';
+  st.arr.forEach(function(x,i){
+    out+='<div class="lb"><div class="pos">'+(i+1)+'</div><div class="who"><div class="nm">'+esc(S.players[x.k].name)+
+      '</div><div class="bar"><i style="width:'+(x.pts/60*100)+'%"></i></div></div><div class="pts">'+fmtP(x.pts)+'</div></div>';
+  });
+  out+='</div>';
+
+  out+='<div class="card"><h2>Points by round</h2><div class="gridwrap"><table class="sc"><thead><tr><th class="nm">Player</th>';
+  for(var i=1;i<=6;i++)out+='<th style="min-width:34px">R'+i+'</th>';
+  out+='<th class="tot">Tot</th></tr></thead><tbody>';
+  KEYS.forEach(function(k){
+    out+='<tr><td class="nm">'+esc(S.players[k].name)+'</td>';
+    var t=0;
+    for(var i2=1;i2<=6;i2++){var v=st.per[i2][k];t+=v;out+='<td>'+(v?fmtP(v):"·")+'</td>'}
+    out+='<td class="tot">'+fmtP(t)+'</td></tr>';
+  });
+  out+='<tr><td class="nm" style="color:var(--ink3);font-weight:400">Field</td><td>24</td><td>16</td><td>24</td><td>16</td><td>24</td><td>15</td><td class="tot">119</td></tr>';
+  out+='</tbody></table></div></div>';
+
+  out+='<div class="card"><h2>Tiebreak</h2><div class="line"><span class="muted">Ties are broken by lowest net score in round 6, then round 4, then round 2. Applied automatically above.</span></div>';
+  KEYS.forEach(function(k){
+    out+='<div class="line"><span>'+esc(S.players[k].name)+'</span><span class="num muted">R6 '+nn(roundNet(6,k))+' &middot; R4 '+nn(roundNet(4,k))+' &middot; R2 '+nn(roundNet(2,k))+'</span></div>';
+  });
+  out+='</div></div>';
+  return out;
+}
+function nn(v){return v===9999?"—":v}
+
+function viewSetup(){
+  var out='<header><div class="hdr-top"><div><div class="eyebrow">Setup</div><h1>Players and handicaps</h1></div></div><div class="hdr-sub">'+
+    (S.locked?"Locked for the tournament":"Set indexes, then lock before round 1")+'</div><div style="height:8px"></div></header>';
+  out+='<div class="sec"><div class="card"><h2>Handicap indexes</h2>';
+  KEYS.forEach(function(k){
+    out+='<div class="line"><span><span class="eyebrow">'+k+'</span> <input type="text" value="'+esc(S.players[k].name)+'" '+(S.locked?"disabled":"")+' onchange="setName(\''+k+'\',this.value)"></span>'+
+      '<input type="number" step="0.1" value="'+S.players[k].index+'" '+(S.locked?"disabled":"")+' onchange="setIdx(\''+k+'\',this.value)"></div>';
+  });
+  out+='</div>';
+
+  out+='<div class="card"><h2>Course handicaps</h2><div class="gridwrap"><table class="sc"><thead><tr><th class="nm">Round</th>';
+  KEYS.forEach(function(k){out+='<th style="min-width:40px">'+esc(S.players[k].name.slice(0,4))+'</th>'});
+  out+='</tr></thead><tbody>';
+  ROUNDS.forEach(function(r0){
+    var r=R(r0.n);
+    out+='<tr><td class="nm">R'+r.n+' '+esc(r.course.split(" ")[0])+'<br><span style="font-weight:400;color:var(--ink3);font-size:10px">'+Math.round(r.alw*100)+'%</span></td>';
+    KEYS.forEach(function(k){out+='<td>'+ch(k,r)+'</td>'});
+    out+='</tr>';
+  });
+  out+='</tbody></table></div></div>';
+
+  out+='<div class="card"><h2>Rules in force</h2>';
+  out+='<div class="line"><span class="muted">Course handicap = round(index &times; slope / 113 + rating &minus; par) &times; allowance. Full allocation by stroke index.</span></div>';
+  out+='<div class="line"><span class="muted">Every hole is capped at net double bogey, in every round.</span></div>';
+  out+='<div class="line"><span class="muted">Stableford: net double bogey 0, bogey 1, par 2, birdie 3, eagle 4.</span></div>';
+  out+='<div class="line"><span class="muted">Nassau rounds pay 4 points per player for each of front 9, back 9 and total 18. A tie pays 2 each.</span></div>';
+  out+='<div class="line"><span class="muted">Round 6 pays 8 / 4 / 2 / 1, with tied players splitting the pooled points.</span></div></div>';
+
+  out+='<button class="btn" onclick="toggleLock()">'+(S.locked?"Unlock handicaps":"Lock handicaps for the trip")+'</button>';
+  out+='<div class="card"><h2>Saving</h2>';
+  out+='<div class="line"><span>Automatic save</span><span class="'+(STORE.ok?"":"muted")+'" style="font-weight:600;color:'+(STORE.ok?"var(--t1)":"#8C2020")+'">'+(STORE.ok?"On":"Not available")+'</span></div>';
+  out+='<div class="line"><span class="muted">'+(STORE.ok
+    ? 'Scores are written to this device every time you tap. Closing the app, quitting Safari or restarting the phone will not lose anything.'
+    : 'This page is running from a location where the browser refuses to save. Nothing is being written to disk. Copy the backup code below after every round.')+'</span></div>';
+  if(S.saved)out+='<div class="line"><span class="muted">Last saved</span><span class="num muted">'+new Date(S.saved).toLocaleString()+'</span></div>';
+  out+='</div>';
+
+  out+='<div class="card"><h2>Backup code</h2>';
+  out+='<div class="line"><span class="muted">The whole tournament in one line of text. Paste it into Notes or text it to yourself. Pasting it back below restores everything exactly.</span></div>';
+  out+='<div style="padding:0 14px 14px"><textarea readonly style="height:96px" onclick="this.select()">'+esc(encode(S))+'</textarea>';
+  out+='<div class="muted" style="text-align:center">Tap to select, then copy.</div></div></div>';
+
+  out+='<div class="card"><h2>Restore from a code</h2>';
+  out+='<div style="padding:14px"><textarea id="rest" style="height:80px" placeholder="Paste a backup code here"></textarea>';
+  out+='<button class="btn" onclick="restore()">Restore this tournament</button></div></div>';
+
+  out+='<button class="btn" onclick="dlBackup()">Save backup file to Files</button>';
+  out+='<button class="btn" onclick="showExport()">Export readable summary</button>';
+  out+='<div id="expbox"></div>';
+  out+='<button class="btn warn" onclick="wipe()">Erase all scores</button>';
+  out+='<div class="muted" style="text-align:center;margin-top:14px">Scores are saved on this device only.</div></div>';
+  return out;
+}
+
+/* ---------- actions ---------- */
+function toggleRules(){S.rules=!S.rules;render()}
+function setTee(i){
+  var n=S.round;
+  if(hasScores(n)){alert("Scores are already entered for this round, so the tees are locked. Erase this round's scores first if you really need to change them.");return}
+  if(i===S.tees[n])return;
+  S.tees[n]=i; S.hole=1; _rc={}; _pc={};
+  render();
+}
+function setRound(n){S.round=n;S.hole=1;render()}
+function jump(h){S.hole=h;render()}
+function hop(d){var v=S.hole+d;if(v<1||v>18)return;S.hole=v;render()}
+function bump(k,d){
+  var h=S.hole-1,r=R(S.round),cur=gross(S.round,k,h);
+  var v=(cur===null)?r.pars[h]+d:cur+d;
+  if(v<1)v=1; if(v>15)v=15;
+  S.scores[S.round][k][h]=v;render();
+}
+function setPar(k){
+  var h=S.hole-1,r=R(S.round);
+  S.scores[S.round][k][h]=(gross(S.round,k,h)===null)?r.pars[h]:null;
+  render();
+}
+function setName(k,v){S.players[k].name=v.trim()||S.players[k].name;render()}
+function setIdx(k,v){var f=parseFloat(v);if(!isNaN(f)){S.players[k].index=f}render()}
+function toggleLock(){
+  if(!S.locked&&!confirm("Lock handicaps? Course handicaps freeze for the whole tournament."))return;
+  S.locked=!S.locked;render();
+}
+function wipe(){
+  if(!confirm("Erase every score in all six rounds? This cannot be undone."))return;
+  for(var i=1;i<=6;i++){S.scores[i]={};for(var k=0;k<4;k++)S.scores[i][KEYS[k]]=new Array(18).fill(null)}
+  render();
+}
+function restore(){
+  var el=$("rest");if(!el)return;
+  var code=el.value.trim();
+  if(!code){alert("Paste a backup code first.");return}
+  var s=decode(code);
+  if(!s){alert("That code isn't readable. It should start with MHI1 and be one unbroken line.");return}
+  if(!confirm("Replace everything on this device with the pasted tournament?"))return;
+  s.tab="setup";s.round=S.round;s.hole=1;
+  S=s;render();
+  alert("Restored.");
+}
+function dlBackup(){
+  var name="mile-high-"+new Date().toISOString().slice(0,10)+".txt";
+  try{
+    var b=new Blob([encode(S)],{type:"text/plain"});
+    var a=document.createElement("a");
+    a.href=URL.createObjectURL(b);a.download=name;
+    document.body.appendChild(a);a.click();
+    setTimeout(function(){document.body.removeChild(a);URL.revokeObjectURL(a.href)},1500);
+  }catch(e){alert("Couldn't write a file here. Copy the backup code instead.")}
+}
+function showExport(){
+  var L=[],st=standings();
+  L.push("MILE HIGH INVITATIONAL");
+  L.push("");
+  L.push("STANDINGS");
+  st.arr.forEach(function(x,i){L.push(" "+(i+1)+". "+S.players[x.k].name+"  "+fmtP(x.pts)+" pts")});
+  ROUNDS.forEach(function(r){
+    var c=computeRound(r.n),played=false;
+    for(var h=0;h<18;h++)if(gross(r.n,"A",h)!==null)played=true;
+    if(!played)return;
+    L.push("");
+    L.push("ROUND "+r.n+" — "+r.course+" ("+r.fmtName+")");
+    KEYS.forEach(function(k){
+      var g=[],ng=0,nt=0;
+      for(var h=0;h<18;h++){var v=gross(r.n,k,h);g.push(v===null?"-":v);if(v!==null){ng+=v;nt+=net(r.n,k,h)}}
+      L.push("  "+pad(S.players[k].name,6)+" ch"+pad(ch(k,r),3)+"  "+g.join(" ")+"   gross "+ng+" net "+nt);
+    });
+    if(c.matches.length)c.matches.forEach(function(m){
+      L.push("  · "+m.name+": "+(m.lead?(m.lead===1?m.side1:m.side2)+" "+m.txt:m.txt));
+    });
+    L.push("  points: "+KEYS.map(function(k){return S.players[k].name+" "+fmtP(c.pts[k])}).join(", "));
+  });
+  $("expbox").innerHTML='<textarea readonly onclick="this.select()">'+esc(L.join("\n"))+'</textarea><div class="muted" style="text-align:center">Tap to select, then copy.</div>';
+}
+function pad(s,n){s=String(s);while(s.length<n)s+=" ";return s}
+
+render();
+</script>
+</body>
+</html>

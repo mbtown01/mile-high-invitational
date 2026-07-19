@@ -1,0 +1,141 @@
+# CLAUDE.md — Mile High Invitational scoring app
+
+Read this before touching anything. `SPEC.md` is the authoritative rules document; this file is
+about how to work on the code.
+
+## What this is
+
+A single-file web app for scoring a 4-player, 6-round golf trip in the Denver area (July 2026).
+The owner runs it on an iPhone as the sole scorekeeper. It must work with no signal, on a course,
+in bright sun, one-handed.
+
+**The whole app is `mile_high_invitational.html`.** One file. No build step, no npm install, no
+framework, no external requests at runtime. That is a hard requirement, not a starting point —
+see "Constraints" below before proposing otherwise.
+
+## Repository layout
+
+```
+mile_high_invitational.html   the entire application (~48 KB)
+SPEC.md                       tournament rules + verified course data
+CLAUDE.md                     this file
+test/engine.test.js           node test harness — run this after every change
+tools/verify_courses.py       re-audits the source spreadsheet (needs openpyxl)
+```
+
+## How to test
+
+There is no test framework. `test/engine.test.js` extracts the `<script>` block from the HTML,
+stubs the handful of browser globals it needs, and runs assertions against the real scoring
+functions.
+
+```bash
+node test/engine.test.js      # exits non-zero on failure
+```
+
+Run it after every change. It covers course handicap math against known-good values, per-hole
+stroke allocation, the net double bogey cap, Stableford conversion, all six round formats, tie
+splitting, tee switching, the backup codec round-trip, and a full render pass over every
+tab × round × tee combination. If you add scoring behaviour, add a case.
+
+The render pass is the cheap smoke test that catches syntax errors and undefined references,
+since there's no compiler.
+
+## Architecture
+
+Everything lives in one `<script>` block, in this order:
+
+1. **`ROUNDS`** — static data. Six rounds, each with three tee options carrying their own
+   rating, slope, yardage, par array, and stroke-index array. `dflt` marks the default tee.
+2. **State** — a single global `S`. Players, lock flag, selected tees, scores, UI position.
+3. **Storage** — three layers, see below.
+4. **Engine** — `R()`, `ch()`, `pipsOf()`, `net()`, `stbl()`, `computeRound()`, `standings()`.
+   All pure functions of `S`.
+5. **Render** — `viewPlay()`, `viewCard()`, `viewStand()`, `viewSetup()` return HTML strings.
+   Full re-render on every interaction. No virtual DOM, no diffing, no event listeners —
+   inline `onclick` handlers calling global functions.
+6. **Actions** — mutate `S`, call `render()`.
+
+### The `R(n)` indirection matters
+
+Never read `ROUNDS[n-1]` directly for anything score-related. Call **`R(n)`**, which resolves the
+round against the *currently selected tee* and returns a flattened object with the right
+`rating`, `slope`, `par`, `pars`, `idx`. Reading `ROUNDS` directly will silently use the wrong
+tee's data.
+
+`R()` and `pipsCached()` are memoised in `_rc` / `_pc`. **Both caches must be cleared whenever a
+handicap index or tee selection changes.** `save()` clears them; `setTee()` clears them
+explicitly. If you add another mutation path that touches indexes or tees, clear them there too.
+
+### Storage — three independent layers
+
+1. **`localStorage`** — primary. Probed at startup into `STORE.ok`; the UI shows red and warns
+   if unavailable.
+2. **URL hash** — every `save()` rewrites the hash with the full encoded state via
+   `history.replaceState`. Survives reload and bookmarking, and works on `file://` where
+   `localStorage` throws.
+3. **Backup code** — `encode(S)` / `decode(str)`. ~485 chars, format `MHI2`. The entire
+   tournament as one line of text the user can paste anywhere.
+
+**Why three:** `localStorage` throws a SecurityError when the origin is `file:` scheme, which is
+exactly how someone opens an HTML file from the iOS Files app. Don't remove the fallbacks.
+
+**If you change the state shape, bump the codec.** `decode()` currently accepts `MHI1`
+(pre-tee-selection) and `MHI2`. Keep older versions loading — the user may be restoring a code
+they texted themselves days earlier.
+
+## Constraints — check before proposing changes
+
+- **No dependencies, no build, one file.** The user AirDrops this to a phone and adds it to the
+  home screen. Anything requiring npm, bundling, or a second file breaks the deployment model.
+- **Must work offline.** No CDN fonts, no external CSS, no API calls. System font stack only
+  (`-apple-system` for UI, `ui-monospace` for all numerals).
+- **Sun readability governs colour.** Palette is "Fairway": warm ivory ground, spruce `#17693F`
+  for team 1, plum `#7A2456` for team 2. Colour means *team identity only* — never decoration.
+  Two rules that are easy to break accidentally:
+  - The two team tints must differ in **luminance**, not just hue. An earlier version had them at
+    a 1.01 ratio; in glare the teams became indistinguishable. Current gap is 1.60. If you touch
+    `--t1bg` / `--t2bg`, re-check the ratio.
+  - Avoid red/green as the team pair. ~1 in 12 men can't separate them.
+- **`localStorage` is blocked in the claude.ai artifact preview.** It fails gracefully to memory
+  there. This is expected — don't "fix" it. It works on a real device.
+- **Never use `<form>` tags.** Inline handlers only.
+
+## Decisions already made (don't relitigate without asking)
+
+| Decision | Reasoning |
+|---|---|
+| Single scorekeeper, one device | Multi-device needs a backend and accounts, and breaks with no signal. User explicitly deferred this. |
+| Gross score entry, net computed | User wants to look back at gross later. Never ask the user for net. |
+| Full handicap allocation, not relative to low man | Matches the source spreadsheet exactly, verified across 432 holes. |
+| Round pairings rotate front/back in rounds 2 and 4 | Confirmed by the user against ambiguous spreadsheet wording. See SPEC. |
+| Max net double bogey applies in **every** round | User override; the spreadsheet only stated it for rounds 4–6. |
+| Default tee = "closest to 6200" for all six rounds | Includes Bear Dance White, changed from the spreadsheet's White/Blue. |
+| Tees lock once any score exists in that round | Prevents mid-round changes silently rewriting every handicap. |
+| Rules panel opens by default on fresh install | An earlier collapsed-by-default version was invisible to the user. Discoverability beat screen economy. |
+
+## Verification status
+
+The source spreadsheet was audited exhaustively and **all of it reconciles**: par sums, stroke
+indexes, the pips rows against the handicap formula, and per-hole stroke allocation across all
+432 holes. All 18 course/tee rating and slope pairs were checked against BlueGolf's course
+database and match. `tools/verify_courses.py` re-runs the spreadsheet half of that audit if the
+data ever changes.
+
+Yardages vary by a few yards between sources. Yardage is display-only and never enters a
+calculation.
+
+## Known open items
+
+- Not yet hosted. Recommended: drag the file onto vercel.com/drop or Netlify Drop for an https
+  origin, which makes `localStorage` fully reliable and lets "Add to Home Screen" behave as a
+  proper standalone web app.
+- No service worker. Offline currently relies on the browser cache plus home-screen behaviour.
+- Not tested on the actual device in actual sun. Open questions: whether the score steppers are
+  fast enough with a glove on, and whether the plum reads too strong outdoors.
+- Ideas raised but not built: putts/fairways tracking, multi-device sync.
+
+## Style notes
+
+Terse ES5-flavoured JavaScript, `var` throughout for
+consistency with the existing code. Match the surrounding style rather than modernising piecemeal.

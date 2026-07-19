@@ -1,0 +1,292 @@
+/*
+ * Mile High Invitational — engine tests
+ *
+ *   node test/engine.test.js
+ *
+ * There is no test framework and no build step. This file reads the single-file app, pulls the
+ * <script> block out of it, stubs the browser globals the app touches, and evaluates it. The
+ * real functions are then in scope and can be asserted against directly.
+ *
+ * Run this after every change. The final "render pass" case is the cheap smoke test that catches
+ * syntax errors and undefined references, since nothing else compiles this code.
+ */
+
+const fs = require('fs');
+const path = require('path');
+
+// ---------------------------------------------------------------- harness
+
+let pass = 0, fail = 0;
+const failures = [];
+
+function ok(name, cond, detail) {
+  if (cond) { pass++; }
+  else { fail++; failures.push(name + (detail ? '  ->  ' + detail : '')); }
+}
+function eq(name, got, want) {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  ok(name, g === w, 'got ' + g + ', wanted ' + w);
+}
+function section(t) { console.log('\n\x1b[1m' + t + '\x1b[0m'); }
+
+// ---------------------------------------------------------------- browser stubs
+
+let storageBroken = false;
+global.localStorage = {
+  _d: {},
+  getItem(k) { if (storageBroken) throw new Error('SecurityError'); return this._d[k] || null; },
+  setItem(k, v) { if (storageBroken) throw new Error('SecurityError'); this._d[k] = v; },
+  removeItem(k) { if (storageBroken) throw new Error('SecurityError'); delete this._d[k]; }
+};
+global.location = { hash: '' };
+global.history = { replaceState: (a, b, url) => { global.location.hash = url; } };
+global.document = {
+  getElementById: () => ({ innerHTML: '', value: '' }),
+  querySelector: () => null,
+  createElement: () => ({ click() {} }),
+  body: { appendChild() {}, removeChild() {} }
+};
+global.alert = m => { global._lastAlert = m; };
+global.confirm = () => true;
+global.decodeURIComponent = s => s;
+
+const htmlPath = path.join(__dirname, '..', 'mile_high_invitational.html');
+const html = fs.readFileSync(htmlPath, 'utf8');
+const script = html.match(/<script>([\s\S]*)<\/script>/)[1].replace(/\nrender\(\);/, '');
+eval(script);
+
+function reset() {
+  for (let r = 1; r <= 6; r++) for (const k of KEYS) S.scores[r][k] = new Array(18).fill(null);
+  ROUNDS.forEach(r => { S.tees[r.n] = r.dflt; });
+  KEYS.forEach(k => { S.players[k].index = DEF[k].index; S.players[k].name = DEF[k].name; });
+  _rc = {}; _pc = {};
+}
+
+// ---------------------------------------------------------------- course handicaps
+
+section('Course handicaps — spreadsheet Pips rows, longest tees');
+
+// These are the values from the owner's spreadsheet, which used the longer tee at Bear Dance.
+// Indexes here are the tee index within ROUNDS[n-1].tees.
+const SHEET = {
+  1: { tee: 2, want: { A: 17, B: 3, C: 8, D: 12 } },  // White/Blue
+  2: { tee: 1, want: { A: 18, B: 3, C: 9, D: 13 } },
+  3: { tee: 1, want: { A: 19, B: 5, C: 10, D: 14 } },
+  4: { tee: 1, want: { A: 19, B: 3, C: 9, D: 13 } },
+  5: { tee: 1, want: { A: 18, B: 3, C: 9, D: 13 } },
+  6: { tee: 1, want: { A: 15, B: 1, C: 7, D: 11 } }
+};
+reset();
+for (const n of Object.keys(SHEET)) {
+  S.tees[n] = SHEET[n].tee; _rc = {}; _pc = {};
+  for (const k of KEYS) eq(`R${n} ${DEF[k].name} course handicap`, ch(k, R(+n)), SHEET[n].want[k]);
+}
+
+section('Course handicaps — current defaults (Bear Dance moved to White)');
+reset();
+eq('R1 defaults on White 6085', KEYS.map(k => ch(k, R(1))), [15, 1, 7, 11]);
+ok('every default tee is the "closest to 6200" option',
+   ROUNDS.every(r => r.tees[r.dflt].pos === 'closest to 6200'));
+
+// ---------------------------------------------------------------- stroke allocation
+
+section('Stroke allocation');
+reset();
+{
+  const r = R(3), p = pipsCached('A', r);
+  eq('R3 Mike pips sum equals course handicap', p.reduce((a, b) => a + b, 0), ch('A', r));
+  ok('a handicap over 18 puts a second stroke on stroke index 1',
+     p[r.idx.indexOf(1)] === 2, 'got ' + p[r.idx.indexOf(1)]);
+  ok('no hole gets more than 2', p.every(v => v <= 2));
+}
+{
+  S.tees[1] = 0; _rc = {}; _pc = {};            // Bear Dance White/Gold: Mark is a plus handicap
+  const r = R(1), p = pipsCached('B', r);
+  eq('plus handicap resolves to -1', ch('B', r), -1);
+  eq('stroke given back on stroke index 18', p[r.idx.indexOf(18)], -1);
+  S.scores[1]['B'][r.idx.indexOf(18)] = 4;
+  eq('plus handicap adds a stroke to net',
+     net(1, 'B', r.idx.indexOf(18)), 4 + 1);
+}
+reset();
+
+// ---------------------------------------------------------------- cap and Stableford
+
+section('Max net double bogey and Stableford');
+reset();
+{
+  const r = R(6), h = 0, pips = pipsCached('B', r)[h];
+  S.scores[6]['B'][h] = 12;
+  eq('raw net is uncapped', rawNet(6, 'B', h), 12 - pips);
+  eq('capped net is par + 2', net(6, 'B', h), r.pars[h] + 2);
+  ok('isCapped flags it', isCapped(6, 'B', h));
+}
+reset();
+{
+  const r = R(3), h = 0, pips = pipsCached('A', r)[h], par = r.pars[h];
+  const at = d => { S.scores[3]['A'][h] = par + pips + d; return stbl(3, 'A', h); };
+  eq('eagle = 4', at(-2), 4);
+  eq('birdie = 3', at(-1), 3);
+  eq('par = 2', at(0), 2);
+  eq('bogey = 1', at(1), 1);
+  eq('double = 0', at(2), 0);
+  eq('worse than double is still 0, never negative', at(5), 0);
+}
+reset();
+
+// ---------------------------------------------------------------- round formats
+
+section('Round formats');
+reset();
+
+// every player plays to net par everywhere -> everything ties
+for (let r = 1; r <= 6; r++)
+  for (const k of KEYS)
+    for (let h = 0; h < 18; h++) S.scores[r][k][h] = R(r).pars[h] + pipsCached(k, R(r))[h];
+
+eq('all square: R1 pays 2 per segment per player', computeRound(1).pts, { A: 6, B: 6, C: 6, D: 6 });
+eq('all square: R3 pays 2 per segment per player', computeRound(3).pts, { A: 6, B: 6, C: 6, D: 6 });
+eq('all square: R5 pays 2 per segment per player', computeRound(5).pts, { A: 6, B: 6, C: 6, D: 6 });
+eq('all square: R2 pays 2 per match', computeRound(2).pts, { A: 4, B: 4, C: 4, D: 4 });
+eq('all square: R4 pays 2 per match', computeRound(4).pts, { A: 4, B: 4, C: 4, D: 4 });
+eq('4-way tie in R6 splits the whole pool', computeRound(6).pts,
+   { A: 3.75, B: 3.75, C: 3.75, D: 3.75 });
+{
+  const t = totals().t;
+  eq('field points always sum to 119', KEYS.reduce((a, k) => a + t[k], 0), 119);
+}
+
+// team 1 wins hole 1 outright in round 1
+S.scores[1]['A'][0] -= 1;
+{
+  const c = computeRound(1);
+  eq('winning one hole takes front 9 and total 18', c.pts, { A: 10, B: 10, C: 2, D: 2 });
+  eq('back 9 remains tied', c.matches[1].lead, 0);
+}
+reset();
+
+section('Singles pairings rotate between nines');
+{
+  const names = computeRound(2).matches.map(m => m.name);
+  ok('R2 front pairs P1vP1 and P2vP2',
+     names[0].includes('Mike v Mark') && names[1].includes('Noah v Nate'), names.join(' | '));
+  ok('R2 back pairs P1vP2 and P2vP1',
+     names[2].includes('Mike v Nate') && names[3].includes('Noah v Mark'), names.join(' | '));
+  const n4 = computeRound(4).matches.map(m => m.name);
+  ok('R4 front pairs P1vP1 and P2vP2',
+     n4[0].includes('Mike v Mark') && n4[1].includes('Nate v Noah'), n4.join(' | '));
+  ok('R4 back pairs P1vP2 and P2vP1',
+     n4[2].includes('Mike v Noah') && n4[3].includes('Nate v Mark'), n4.join(' | '));
+}
+
+section('Partial rounds pay nothing');
+reset();
+for (let h = 0; h < 8; h++) for (const k of KEYS) S.scores[3][k][h] = R(3).pars[h];
+eq('8 holes in, no segment is complete', computeRound(3).pts, { A: 0, B: 0, C: 0, D: 0 });
+
+section('Round 6 tie splitting');
+reset();
+for (const k of KEYS) for (let h = 0; h < 18; h++)
+  S.scores[6][k][h] = R(6).pars[h] + pipsCached(k, R(6))[h];
+S.scores[6]['A'][0] -= 1;
+eq('one winner, three tied for 2nd', computeRound(6).pts,
+   { A: 8, B: 7 / 3, C: 7 / 3, D: 7 / 3 });
+
+// ---------------------------------------------------------------- tee selection
+
+section('Tee selection');
+reset();
+ok('tees are unlocked before any score', !hasScores(1));
+S.round = 1; setTee(2);
+eq('tee change is allowed', S.tees[1], 2);
+eq('changing tee recomputes handicaps', KEYS.map(k => ch(k, R(1))), [17, 3, 8, 12]);
+S.scores[1]['A'][3] = 5;
+ok('a single score locks the round', hasScores(1));
+setTee(0);
+eq('locked tee does not change', S.tees[1], 2);
+ok('the user is told why', /locked/i.test(global._lastAlert || ''), global._lastAlert);
+reset();
+
+// ---------------------------------------------------------------- persistence
+
+section('Backup codec');
+reset();
+let seed = 7;
+for (let r = 1; r <= 6; r++) for (const k of KEYS) for (let h = 0; h < 18; h++) {
+  seed = (seed * 1103515245 + 12345) % 2147483648;
+  S.scores[r][k][h] = 2 + (seed % 8);
+}
+S.players.C.index = 10.4; S.locked = true; S.tees[3] = 0; S.tees[6] = 2; _rc = {}; _pc = {};
+{
+  const code = encode(S);
+  const back = decode(code);
+  ok('code is one line and reasonably short', code.length < 600 && !/\s/.test(code), 'len ' + code.length);
+  eq('scores survive', back.scores, S.scores);
+  eq('indexes survive', KEYS.map(k => back.players[k].index), KEYS.map(k => S.players[k].index));
+  eq('names survive', KEYS.map(k => back.players[k].name), KEYS.map(k => S.players[k].name));
+  eq('lock flag survives', back.locked, S.locked);
+  eq('tee selections survive', back.tees, S.tees);
+  eq('re-encoding is stable', encode(back), code);
+
+  const before = [1, 2, 3, 4, 5, 6].map(computeRound).map(c => c.pts);
+  const live = S; S = back;
+  eq('points identical after restore', [1, 2, 3, 4, 5, 6].map(computeRound).map(c => c.pts), before);
+  S = live;
+
+  ok('garbage is rejected', decode('hello world') === null);
+  ok('truncated codes are rejected', decode('MHI2|a|1|L|111111|short') === null);
+
+  const legacy = 'MHI1|' + code.split('|').slice(1, 4).join('|') + '|' + code.split('|')[5];
+  const lg = decode(legacy);
+  ok('legacy MHI1 codes still load', !!lg);
+  if (lg) eq('legacy codes fall back to default tees', lg.tees, dfltTees());
+}
+
+section('Storage fallback');
+reset();
+S.scores[2]['C'][5] = 6;
+save();
+ok('state is mirrored into the URL hash', global.location.hash.length > 100);
+storageBroken = true;
+mem = null;
+{
+  const recovered = load();
+  eq('recovers from the hash when localStorage throws', recovered.scores[2]['C'][5], 6);
+}
+storageBroken = false;
+
+// ---------------------------------------------------------------- render smoke test
+
+section('Render pass');
+reset();
+seed = 11;
+for (let r = 1; r <= 6; r++) for (const k of KEYS) for (let h = 0; h < 18; h++) {
+  seed = (seed * 1103515245 + 12345) % 2147483648;
+  S.scores[r][k][h] = 2 + (seed % 8);
+}
+let rendered = 0, renderErr = null;
+try {
+  for (const tab of ['play', 'card', 'stand', 'setup']) {
+    S.tab = tab;
+    for (let r = 1; r <= 6; r++) {
+      S.round = r;
+      for (let t = 0; t < ROUNDS[r - 1].tees.length; t++) {
+        S.tees[r] = t; _rc = {}; _pc = {};
+        for (const open of [true, false]) { S.rules = open; render(); rendered++; }
+      }
+    }
+  }
+} catch (e) { renderErr = e; }
+ok('every tab renders for every round and tee', renderErr === null,
+   renderErr && renderErr.message);
+console.log('  ' + rendered + ' render combinations exercised');
+
+// ---------------------------------------------------------------- summary
+
+console.log('\n' + '-'.repeat(58));
+if (fail) {
+  console.log('\x1b[31m' + fail + ' FAILED\x1b[0m, ' + pass + ' passed\n');
+  failures.forEach(f => console.log('  x ' + f));
+  process.exit(1);
+}
+console.log('\x1b[32mall ' + pass + ' checks passed\x1b[0m');
