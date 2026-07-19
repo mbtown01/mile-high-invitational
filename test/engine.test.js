@@ -255,6 +255,47 @@ mem = null;
 }
 storageBroken = false;
 
+// ---------------------------------------------------------------- trip logistics
+
+section('Trip logistics schedule');
+{
+  ok('SCHEDULE has 11 entries (arrival + 6 tee times + 3 hotels + departure)',
+     SCHEDULE.length === 11, 'got ' + SCHEDULE.length);
+  ok('dates are non-decreasing',
+     SCHEDULE.every((e, i) => i === 0 || e.date >= SCHEDULE[i - 1].date));
+  const rounds = SCHEDULE.filter(e => e.kind === 'tee').map(e => e.round);
+  eq('every tee event covers rounds 1-6 exactly once, in order', rounds, [1, 2, 3, 4, 5, 6]);
+  ok('only tee events and the departure ever carry a hard time',
+     SCHEDULE.every(e => e.time === null || e.kind === 'tee' || e.kind === 'departure'));
+  ok('every non-arrival event has an address or is explicitly address-less DEN',
+     SCHEDULE.every(e => e.address || e.venue.includes('Denver International Airport')));
+}
+
+section('tripAutoIdx / fmtCountdown / directions link');
+{
+  const before = new Date('2026-07-15T09:00:00').getTime();
+  eq('before the trip, auto index is the first event', tripAutoIdx(before), 0);
+
+  const midR1 = new Date('2026-08-01T16:00:00').getTime(); // after R1 tee time, before hotel
+  eq('once a tee time passes, auto index advances to the next stop',
+     tripAutoIdx(midR1), 2, SCHEDULE[tripAutoIdx(midR1)].venue);
+
+  const afterAll = new Date('2026-08-05T00:00:00').getTime();
+  eq('after the last event, auto index stays on the last one',
+     tripAutoIdx(afterAll), SCHEDULE.length - 1);
+
+  eq('fmtCountdown: just under a minute', fmtCountdown(45 * 1000), '0m');
+  eq('fmtCountdown: a few hours', fmtCountdown(2 * 3600000 + 15 * 60000), '2h 15m');
+  eq('fmtCountdown: multi-day', fmtCountdown(3 * 86400000 + 4 * 3600000), '3d 4h');
+  eq('fmtCountdown: past the deadline reads Now', fmtCountdown(-1000), 'Now');
+
+  const addr = SCHEDULE.find(e => e.address && e.address.includes('&')) ||
+               SCHEDULE.find(e => e.address);
+  const encoded = encodeURIComponent(addr.address);
+  ok('directions URL encodes the address without throwing',
+     ('https://maps.apple.com/?daddr=' + encoded).startsWith('https://maps.apple.com/?daddr='));
+}
+
 // ---------------------------------------------------------------- render smoke test
 
 section('Render pass');
@@ -276,10 +317,24 @@ try {
       }
     }
   }
+  S.tab = 'trip';
+  for (const sel of [null, 0, SCHEDULE.length - 1]) { tripSel = sel; render(); rendered++; }
+  tripSel = null;
 } catch (e) { renderErr = e; }
-ok('every tab renders for every round and tee', renderErr === null,
+ok('every tab renders for every round and tee, including trip', renderErr === null,
    renderErr && renderErr.message);
 console.log('  ' + rendered + ' render combinations exercised');
+
+section('Trip tab navigation actions');
+reset();
+S.tab = 'trip'; tripSel = null;
+try {
+  tripNext(); ok('tripNext sets an explicit index', tripSel !== null);
+  tripPrev(); tripPrev(); eq('tripPrev clamps at 0', tripSel, 0);
+  tripGo(SCHEDULE.length - 1); eq('tripGo jumps to a specific index', tripSel, SCHEDULE.length - 1);
+  tripNext(); eq('tripNext clamps at the last index', tripSel, SCHEDULE.length - 1);
+  tripNow(); ok('tripNow resets to auto-follow', tripSel === null);
+} catch (e) { ok('trip actions run without error', false, e.message); }
 
 // ---------------------------------------------------------------- summary
 

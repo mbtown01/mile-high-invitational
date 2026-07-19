@@ -47,13 +47,16 @@ Everything lives in one `<script>` block, in this order:
 
 1. **`ROUNDS`** — static data. Six rounds, each with three tee options carrying their own
    rating, slope, yardage, par array, and stroke-index array. `dflt` marks the default tee.
+   **`SCHEDULE`** sits right after it — same status (static, hardcoded, transcribed from the
+   spreadsheet's Schedule tab), covering the whole trip's arrival/tee-times/hotels/departure.
 2. **State** — a single global `S`. Players, lock flag, selected tees, scores, UI position.
 3. **Storage** — three layers, see below.
-4. **Engine** — `R()`, `ch()`, `pipsOf()`, `net()`, `stbl()`, `computeRound()`, `standings()`.
-   All pure functions of `S`.
-5. **Render** — `viewPlay()`, `viewCard()`, `viewStand()`, `viewSetup()` return HTML strings.
-   Full re-render on every interaction. No virtual DOM, no diffing, no event listeners —
-   inline `onclick` handlers calling global functions.
+4. **Engine** — `R()`, `ch()`, `pipsOf()`, `net()`, `stbl()`, `computeRound()`, `standings()`,
+   plus `tripAutoIdx()`/`tripIdxNow()`/`fmtCountdown()` for the Trip tab. All pure functions of
+   `S` (and, for the trip helpers, the wall clock).
+5. **Render** — `viewTrip()`, `viewPlay()`, `viewCard()`, `viewStand()`, `viewSetup()` return
+   HTML strings. Full re-render on every interaction. No virtual DOM, no diffing, no event
+   listeners — inline `onclick` handlers calling global functions.
 6. **Actions** — mutate `S`, call `render()`.
 
 ### The `R(n)` indirection matters
@@ -113,6 +116,8 @@ they texted themselves days earlier.
 | Default tee = "closest to 6200" for all six rounds | Includes Bear Dance White, changed from the spreadsheet's White/Blue. |
 | Tees lock once any score exists in that round | Prevents mid-round changes silently rewriting every handicap. |
 | Rules panel opens by default on fresh install | An earlier collapsed-by-default version was invisible to the user. Discoverability beat screen economy. |
+| Trip tab has no embedded/live map, no editable schedule | Live map/traffic needs a runtime network call, which breaks the offline/one-file rule. Instead a "Directions" button deep-links to Apple Maps. `SCHEDULE` is static like `ROUNDS` — update it directly in the HTML (e.g. once the flight home time is known) rather than adding a Setup UI for it. |
+| Trip tab's position (`tripSel`) is never persisted | Deliberately excluded from `S`/`localStorage`/the backup codec, unlike `S.tab`/`round`/`hole`. It must reset to "current/next" on every fresh app open, only holding a manual scroll position within a session. |
 
 ## Verification status
 

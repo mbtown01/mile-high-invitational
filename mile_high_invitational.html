@@ -261,6 +261,55 @@ var ROUNDS=[
    idx:[13,5,3,15,7,1,9,11,17,12,2,8,14,10,4,16,18,6]}
   ]},
 ];
+/* trip logistics — from the Schedule tab in the source spreadsheet. Static like ROUNDS: not
+   user-editable. `time` is set ONLY for the two hard deadlines (tee times, flight home once
+   known) — everything else uses `sortTime` for ordering only, with no countdown shown.
+   `drive` on an event is the estimate to REACH it from the previous stop. */
+var SCHEDULE=[
+ {date:"2026-08-01",day:"Sat, Aug 1",time:null,sortTime:"11:00",kind:"arrival",round:null,
+  venue:"Denver International Airport",address:null,url:null,drive:null,
+  notes:"For the 2:30 pm tee time, target arriving at Bear Dance by 1:15–1:30 pm. That means leaving the airport/rental car area by roughly 11:45 am–12:00 pm."},
+ {date:"2026-08-01",day:"Sat, Aug 1",time:"14:30",sortTime:null,kind:"tee",round:1,
+  venue:"The Golf Club at Bear Dance",address:"6630 Bear Dance Rd, Larkspur, CO 80118",url:"beardancegolf.com",
+  drive:{from:"DEN",mins:[55,75],note:"Plan 75–90 min including bags/rental car buffer."},
+  notes:"Scenic opener. Target arrival by 1:15–1:30 pm for check-in, range, putting, and group photo."},
+ {date:"2026-08-01",day:"Sat night",time:null,sortTime:"19:00",kind:"hotel",round:null,
+  venue:"Holiday Inn Express & Suites Denver South - Castle Rock",address:"610 Genoa Way, Castle Rock, CO 80109",url:null,
+  drive:{from:"Bear Dance",mins:[20,25],note:null},
+  notes:"Good location for the first night and very convenient for Sunday morning at Plum Creek."},
+ {date:"2026-08-02",day:"Sun, Aug 2",time:"07:36",sortTime:null,kind:"tee",round:2,
+  venue:"Plum Creek Golf Club",address:"331 Players Club Dr, Castle Rock, CO 80104",url:"golfplumcreek.com",
+  drive:{from:"hotel",mins:[10,15],note:null},
+  notes:"Leave hotel around 6:30–6:45 am. This is the most important morning to stay on schedule."},
+ {date:"2026-08-02",day:"Sun, Aug 2",time:"14:30",sortTime:null,kind:"tee",round:3,
+  venue:"Arrowhead Golf Club",address:"10850 W. Sundown Trail, Littleton, CO 80125",url:"arcisgolf.com/clubs/arrowhead_golf_club",
+  drive:{from:"Plum Creek",mins:[35,45],note:null},
+  notes:"Tightest same-day transition. Target being off Plum Creek by 12:00–12:15 pm, quick lunch, and depart by 12:45–1:00 pm."},
+ {date:"2026-08-02",day:"Sun night",time:null,sortTime:"19:00",kind:"hotel",round:null,
+  venue:"The Golden Hotel",address:"800 Eleventh Street, Golden, CO 80401",url:null,
+  drive:{from:"Arrowhead",mins:[45,60],note:null},
+  notes:"Best walkable dinner/drinks night in downtown Golden after the longer Sunday drive."},
+ {date:"2026-08-03",day:"Mon, Aug 3",time:"07:50",sortTime:null,kind:"tee",round:4,
+  venue:"Fossil Trace Golf Club",address:"3050 Illinois St, Golden, CO 80401",url:"fossiltrace.com",
+  drive:{from:"Golden Hotel",mins:[5,10],note:null},
+  notes:"Easy morning. Leave hotel around 6:55–7:05 am and you should have plenty of time."},
+ {date:"2026-08-03",day:"Mon, Aug 3",time:"14:40",sortTime:null,kind:"tee",round:5,
+  venue:"West Woods Golf Club",address:"6655 Quaker St, Arvada, CO 80007",url:"westwoodsgolf.com",
+  drive:{from:"Fossil Trace",mins:[20,25],note:null},
+  notes:"Reservation shows 2:40 pm and Silo / Sleeping Indian. Comfortable double-round spacing, but confirm the nines at check-in."},
+ {date:"2026-08-03",day:"Mon night",time:null,sortTime:"19:00",kind:"hotel",round:null,
+  venue:"The Golden Hotel",address:"800 Eleventh Street, Golden, CO 80401",url:null,
+  drive:{from:"West Woods",mins:[20,25],note:null},
+  notes:"Good final group dinner night because no one needs to change hotels."},
+ {date:"2026-08-04",day:"Tue, Aug 4",time:"09:09",sortTime:null,kind:"tee",round:6,
+  venue:"Colorado National Golf Club",address:"2700 Vista Pkwy, Erie, CO 80516",url:"coloradonationalgolfclub.com",
+  drive:{from:"Golden Hotel",mins:[40,50],note:"Reservation shown on your sheet: 424901034."},
+  notes:"Leave Golden around 7:35–7:50 am."},
+ {date:"2026-08-04",day:"Tue, after round",time:null,sortTime:"13:30",kind:"departure",round:null,
+  venue:"Denver International Airport",address:null,url:null,
+  drive:{from:"Colorado National",mins:[35,50],note:"Likely faster via toll route."},
+  notes:"Assume finish around 1:30–2:00 pm. Keep lunch quick if flights are around 4:00–5:00 pm."}
+];
 var KEYS=["A","B","C","D"];
 var DEF={A:{name:"Mike",index:18.7},B:{name:"Mark",index:4.9},C:{name:"Noah",index:10.3},D:{name:"Nate",index:14.2}};
 function dfltTees(){var o={};ROUNDS.forEach(function(r){o[r.n]=r.dflt});return o}
@@ -286,6 +335,31 @@ function hasScores(n){
   return false;
 }
 
+/* ---------- trip logistics ---------- */
+function evMillis(ev){return new Date(ev.date+"T"+(ev.time||ev.sortTime||"23:59")+":00").getTime()}
+function tripAutoIdx(now){
+  now=(now===undefined)?Date.now():now;
+  for(var i=0;i<SCHEDULE.length;i++)if(evMillis(SCHEDULE[i])>=now)return i;
+  return SCHEDULE.length-1;
+}
+function tripIdxNow(){
+  return (tripSel!==null)?Math.max(0,Math.min(SCHEDULE.length-1,tripSel)):tripAutoIdx();
+}
+function fmtCountdown(ms){
+  if(ms<=0)return "Now";
+  var m=Math.floor(ms/60000), d=Math.floor(m/1440); m-=d*1440;
+  var h=Math.floor(m/60); m-=h*60;
+  if(d>0)return d+"d "+h+"h";
+  if(h>0)return h+"h "+m+"m";
+  return m+"m";
+}
+function fmtClock(hhmm){
+  if(!hhmm)return "";
+  var p=hhmm.split(":"), h=parseInt(p[0],10);
+  var ap=h>=12?"PM":"AM", h12=h%12; if(h12===0)h12=12;
+  return h12+":"+p[1]+" "+ap;
+}
+
 /* ---------- storage: 3 layers ----------
    1. localStorage      survives quit/reboot when origin is http(s)
    2. URL hash          survives reload/bookmark, works even on file://
@@ -294,6 +368,7 @@ function hasScores(n){
 var STORE={ok:false};
 try{localStorage.setItem("mhi_probe","1");localStorage.removeItem("mhi_probe");STORE.ok=true}catch(e){STORE.ok=false}
 var mem=null;
+var tripSel=null; /* trip tab position: null = auto-follow current/next; never persisted */
 
 var C36="0123456789abcdefghijklmnopqrstuvwxyz";
 function clean(s){return String(s).replace(/[|~#]/g,"")}
@@ -571,7 +646,8 @@ function esc(s){return String(s).replace(/[&<>]/g,function(c){return{"&":"&amp;"
 
 function render(){
   var app=$("app");
-  if(S.tab==="play")app.innerHTML=viewPlay();
+  if(S.tab==="trip")app.innerHTML=viewTrip();
+  else if(S.tab==="play")app.innerHTML=viewPlay();
   else if(S.tab==="card")app.innerHTML=viewCard();
   else if(S.tab==="stand")app.innerHTML=viewStand();
   else app.innerHTML=viewSetup();
@@ -581,10 +657,53 @@ function render(){
   save();
 }
 function viewTabs(){
-  var t=[["play","\u26F3","Play"],["card","\u25A6","Card"],["stand","\u2691","Standings"],["setup","\u2699","Setup"]];
+  var t=[["trip","\u{1F9ED}","Trip"],["play","\u26F3","Play"],["card","\u25A6","Card"],["stand","\u2691","Standings"],["setup","\u2699","Setup"]];
   return t.map(function(x){return '<button class="'+(S.tab===x[0]?"on":"")+'" onclick="go(\''+x[0]+'\')"><span class="g">'+x[1]+'</span>'+x[2]+'</button>'}).join("");
 }
 function go(t){S.tab=t;render()}
+
+function viewTrip(){
+  var idx=tripIdxNow(), ev=SCHEDULE[idx];
+  var title=ev.round?("Round "+ev.round+" — "+ROUNDS[ev.round-1].course):ev.venue;
+  var kindLabel={arrival:"Arrival",tee:"Tee time",hotel:"Hotel",departure:"Flight"}[ev.kind];
+  var out='<header><div class="hdr-top"><div><div class="eyebrow">Trip logistics</div><h1>'+esc(title)+'</h1></div></div>'+
+    '<div class="hdr-sub">'+esc(ev.day)+(ev.time?' &middot; '+fmtClock(ev.time):'')+'</div><div style="height:8px"></div></header>';
+
+  out+='<div class="holebar"><button class="nav" onclick="tripPrev()" '+(idx===0?"disabled":"")+'>&#8249;</button>';
+  out+='<div class="holeinfo"><div class="h num">'+(idx+1)+' of '+SCHEDULE.length+'</div>'+
+       '<div class="m">'+(tripSel!==null?'<span style="text-decoration:underline" onclick="tripNow()">Jump to current</span>':'Showing current / next')+'</div></div>';
+  out+='<button class="nav" onclick="tripNext()" '+(idx===SCHEDULE.length-1?"disabled":"")+'>&#8250;</button></div>';
+
+  out+='<div class="sec"><div class="card">';
+  out+='<div class="line"><span class="rb-tag">'+kindLabel+'</span><span class="muted">'+esc(ev.venue)+'</span></div>';
+  if(ev.address){
+    out+='<div class="line"><span class="muted">'+esc(ev.address)+'</span>'+
+      '<a class="btn" style="width:auto;margin:0;padding:9px 14px" href="https://maps.apple.com/?daddr='+encodeURIComponent(ev.address)+'">Directions</a></div>';
+  }
+  if(ev.drive){
+    out+='<div class="line"><span class="muted">Drive from '+esc(ev.drive.from)+'</span><span class="num">~'+ev.drive.mins[0]+'–'+ev.drive.mins[1]+' min</span></div>';
+    if(ev.drive.note)out+='<div class="line"><span class="muted">'+esc(ev.drive.note)+'</span></div>';
+  }
+  if(ev.time){
+    var ms=evMillis(ev)-Date.now(), soon=(ms>0&&ms<90*60000);
+    out+='<div class="line"><span class="muted">'+(ev.kind==="departure"?"Boarding":"Tee time")+' in</span>'+
+         '<span class="num" style="font-size:21px;font-weight:700;'+(soon?"color:var(--gold)":"")+'">'+fmtCountdown(ms)+'</span></div>';
+  }else if(ev.kind==="departure"){
+    out+='<div class="line"><span class="muted">Flight time</span><span class="muted">TBD</span></div>';
+  }
+  if(ev.notes)out+='<div class="line"><span class="rv" style="flex:1;padding:0">'+esc(ev.notes)+'</span></div>';
+  out+='</div></div>';
+
+  out+='<div class="sec" style="padding-top:0"><div class="card"><h2>Full itinerary</h2>';
+  SCHEDULE.forEach(function(e,i){
+    var t=e.round?("R"+e.round+" "+ROUNDS[e.round-1].course):e.venue;
+    out+='<div class="rl" style="'+(i===idx?"background:var(--paper)":"")+'" onclick="tripGo('+i+')">'+
+      '<div class="rk">'+esc(e.day)+(e.time?"<br>"+fmtClock(e.time):"")+'</div>'+
+      '<div class="rv">'+esc(t)+'</div></div>';
+  });
+  out+='</div></div>';
+  return out;
+}
 
 function viewPlay(){
   var r=R(S.round),h=S.hole-1,c=computeRound(S.round);
@@ -845,6 +964,10 @@ function viewSetup(){
 }
 
 /* ---------- actions ---------- */
+function tripPrev(){tripSel=Math.max(0,tripIdxNow()-1);render()}
+function tripNext(){tripSel=Math.min(SCHEDULE.length-1,tripIdxNow()+1);render()}
+function tripGo(i){tripSel=i;render()}
+function tripNow(){tripSel=null;render()}
 function toggleRules(){S.rules=!S.rules;render()}
 function setTee(i){
   var n=S.round;
@@ -924,6 +1047,10 @@ function showExport(){
   $("expbox").innerHTML='<textarea readonly onclick="this.select()">'+esc(L.join("\n"))+'</textarea><div class="muted" style="text-align:center">Tap to select, then copy.</div>';
 }
 function pad(s,n){s=String(s);while(s.length<n)s+=" ";return s}
+
+/* keep the trip countdown live without a per-second timer; harmless off the trip tab */
+var _tripTick=setInterval(function(){if(S.tab==="trip")render()},30000);
+if(_tripTick&&_tripTick.unref)_tripTick.unref();
 
 render();
 </script>
