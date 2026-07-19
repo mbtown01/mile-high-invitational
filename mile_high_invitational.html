@@ -181,7 +181,6 @@ nav.tabs .g{font-family:var(--mono);font-size:15px;line-height:1}
 </head>
 <body>
 
-<div id="syncbar"></div>
 <div id="app" class="wrap"></div>
 
 <nav class="tabs wrap" id="tabs"></nav>
@@ -673,8 +672,6 @@ function render(){
   else if(S.tab==="stand")app.innerHTML=viewStand();
   else app.innerHTML=viewSetup();
   $("tabs").innerHTML=viewTabs();
-  $("syncbar").innerHTML=EDITOR?'<div class="banner">Editor mode</div>'
-    :'<div class="banner">Viewing live'+(_syncedAt?' &middot; updated '+new Date(_syncedAt).toLocaleTimeString():'')+'</div>';
   var st=document.querySelector(".strip");
   if(st){var c=st.querySelector(".cur");if(c)c.scrollIntoView({block:"nearest",inline:"center"})}
   save();
@@ -1088,12 +1085,11 @@ function applySynced(incoming,cur){
   cur.locked=incoming.locked; cur.tees=incoming.tees;
   return cur;
 }
-var _syncedAt=0;
 function pullState(){
   if(EDITOR||typeof window==="undefined")return;
   fetch("/api/sync").then(function(r){return r.text()}).then(function(t){
     var incoming=t?decode(t):null;
-    if(incoming){applySynced(incoming,S);_syncedAt=Date.now();render()}
+    if(incoming){applySynced(incoming,S);render()}
   }).catch(function(){});
 }
 if(typeof window!=="undefined"&&!EDITOR){
