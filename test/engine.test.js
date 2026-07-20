@@ -197,6 +197,26 @@ S.scores[6]['A'][0] -= 1;
 eq('one winner, three tied for 2nd', computeRound(6).pts,
    { A: 8, B: 7 / 3, C: 7 / 3, D: 7 / 3 });
 
+section('Standings order');
+{
+  // reuses the state directly above: A leads alone, B/C/D tied for 2nd
+  const st = standings();
+  eq('the real leader still sorts first', st.arr[0].k, 'A');
+  eq('the 3-way tie for 2nd lists alphabetically by name (Mark, Nate, Noah)',
+     st.arr.slice(1).map(x => S.players[x.k].name), ['Mark', 'Nate', 'Noah']);
+}
+reset();
+{
+  // nobody has any points yet -> all four tied at zero -> alphabetical throughout
+  const st = standings();
+  eq('all tied at zero lists alphabetically by name', st.arr.map(x => S.players[x.k].name),
+     ['Mark', 'Mike', 'Nate', 'Noah']);
+}
+
+section('Player face images');
+ok('every player key has a face image', KEYS.every(k => typeof FACES[k] === 'string'));
+ok('every face image is a data URI', KEYS.every(k => FACES[k].startsWith('data:image/')));
+
 // ---------------------------------------------------------------- tee selection
 
 section('Tee selection');
@@ -210,6 +230,12 @@ ok('a single score locks the round', hasScores(1));
 setTee(0);
 eq('locked tee does not change', S.tees[1], 2);
 ok('the user is told why', /locked/i.test(global._lastAlert || ''), global._lastAlert);
+reset();
+
+section('setRound coerces its argument to a number');
+// the Play tab's round chooser is a <select>, whose onchange always hands back a string
+setRound('4');
+ok('S.round is a real number, not the string the <select> passed', S.round === 4);
 reset();
 
 // ---------------------------------------------------------------- persistence
@@ -251,14 +277,30 @@ section('Storage fallback');
 reset();
 S.scores[2]['C'][5] = 6;
 save();
-ok('state is mirrored into the URL hash', global.location.hash.length > 100);
+ok('URL hash stays clean while localStorage is working', global.location.hash === '');
 storageBroken = true;
 mem = null;
+save(); // triggers the reactive localStorage failure -> hash gets written as the fallback, right now
+ok('state is mirrored into the URL hash once storage fails', global.location.hash.length > 100);
 {
   const recovered = load();
   eq('recovers from the hash when localStorage throws', recovered.scores[2]['C'][5], 6);
 }
 storageBroken = false;
+STORE.ok = true; // this section deliberately broke it; restore for later sections
+
+section('load() self-heals a saved state missing tees');
+{
+  // simulates a real report: a browser with older/legacy state saved before `tees` existed,
+  // or otherwise missing it, threw "S.tees is undefined" the moment setTee() tried to write to it
+  const legacy = JSON.parse(localStorage.getItem('mhi_v1'));
+  delete legacy.tees;
+  localStorage.setItem('mhi_v1', JSON.stringify(legacy));
+  const recovered = load();
+  ok('tees is populated instead of missing', !!recovered.tees);
+  eq('healed tees match the defaults', recovered.tees, dfltTees());
+}
+reset();
 
 // ---------------------------------------------------------------- trip logistics
 
@@ -274,6 +316,8 @@ section('Trip logistics schedule');
      SCHEDULE.every(e => e.time === null || e.kind === 'tee' || e.kind === 'departure'));
   ok('every non-arrival event has an address or is explicitly address-less DEN',
      SCHEDULE.every(e => e.address || e.venue.includes('Denver International Airport')));
+  ok('every tee event has a non-empty confirmation number, and only tee events do',
+     SCHEDULE.every(e => e.kind === 'tee' ? !!e.confirm : e.confirm === null));
 }
 
 section('tripAutoIdx / fmtCountdown / directions link');

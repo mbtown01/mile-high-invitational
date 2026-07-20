@@ -5,7 +5,7 @@ dependencies, works offline on an iPhone.
 
 ## Run it
 
-Open `mile_high_invitational.html` in a browser. That's it.
+Open `mile_high_invitational.html` in a browser or the latest version at https://mile-high-invitational.netlify.app/ -- that's it.
 
 On the phone: put it at an https URL (drag onto vercel.com/drop or Netlify Drop), open in Safari,
 then Share → Add to Home Screen. Opening it straight from the Files app works but `localStorage`

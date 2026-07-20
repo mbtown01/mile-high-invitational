@@ -88,9 +88,13 @@ explicitly. If you add another mutation path that touches indexes or tees, clear
 
 1. **`localStorage`** — primary. Probed at startup into `STORE.ok`; the UI shows red and warns
    if unavailable.
-2. **URL hash** — every `save()` rewrites the hash with the full encoded state via
-   `history.replaceState`. Survives reload and bookmarking, and works on `file://` where
-   `localStorage` throws.
+2. **URL hash** — `save()` rewrites the hash with the full encoded state via `history.replaceState`
+   *only when `STORE.ok` is false* — i.e. reactively, the moment `localStorage` actually fails,
+   using whatever state is current at that instant. Works on `file://` where `localStorage`
+   throws. Deliberately does **not** fire on every save when storage is healthy (the normal case
+   now that the app is hosted on a real `https://` origin) — mirroring on every interaction kept
+   turning the visible URL into an unbookmarkable blob, breaking "Add to Home Screen." If you ever
+   touch this, keep the `if(!STORE.ok)` gate — it's what keeps the address bar stable.
 3. **Backup code** — `encode(S)` / `decode(str)`. ~485 chars, format `MHI2`. The entire
    tournament as one line of text the user can paste anywhere.
 
