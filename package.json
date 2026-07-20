@@ -1,0 +1,7 @@
+{
+  "name": "mile-high-invitational",
+  "private": true,
+  "dependencies": {
+    "@netlify/blobs": "^8"
+  }
+}

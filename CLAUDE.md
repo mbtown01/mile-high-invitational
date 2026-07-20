@@ -28,6 +28,12 @@ netlify.toml                  deploy config: copies the HTML to dist/index.html,
                                netlify/functions/
 netlify/functions/sync.js     tiny read/write endpoint for editor→viewer score sync (Netlify
                                Blobs-backed) — deploy-only, not part of the app file itself
+package.json, package-lock.json   deploy-only — declares @netlify/blobs so Netlify's build
+                               installs it. Required: a package.json colocated in
+                               netlify/functions/ alone is NOT enough — the function fails at
+                               runtime with "Cannot find module '@netlify/blobs'" without a
+                               root-level one too. Confirmed by hitting the live /api/sync
+                               endpoint and seeing that exact error. Don't remove this.
 ```
 
 ## How to test
