@@ -217,6 +217,49 @@ section('Player face images');
 ok('every player key has a face image', KEYS.every(k => typeof FACES[k] === 'string'));
 ok('every face image is a data URI', KEYS.every(k => FACES[k].startsWith('data:image/')));
 
+section('Champion reveal');
+reset();
+ok('not complete with no scores at all', !roundsComplete());
+{
+  for (let h = 0; h < 18; h++) S.scores[1]['A'][h] = R(1).pars[h] + pipsCached('A', R(1))[h];
+  ok('still not complete with one round only partly played', !roundsComplete());
+}
+reset();
+ok('every player key has a champion image', KEYS.every(k => typeof HERO[k] === 'string'));
+ok('every champion image is a data URI', KEYS.every(k => HERO[k].startsWith('data:image/')));
+{
+  // full tournament, everyone at net par except A wins one hole in round 6 -> clear outright leader
+  for (let r = 1; r <= 6; r++)
+    for (const k of KEYS)
+      for (let h = 0; h < 18; h++)
+        S.scores[r][k][h] = R(r).pars[h] + pipsCached(k, R(r))[h];
+  ok('complete once every round has 18 holes for all four players', roundsComplete());
+  S.scores[6]['A'][0] -= 1;
+  eq('the outright points leader is the official winner', officialWinner(), 'A');
+}
+reset();
+{
+  // a perfect, unbreakable tie across every round should still resolve to exactly one player,
+  // not throw — falls back to the stable alphabetical order from standings()
+  for (let r = 1; r <= 6; r++)
+    for (const k of KEYS)
+      for (let h = 0; h < 18; h++)
+        S.scores[r][k][h] = R(r).pars[h] + pipsCached(k, R(r))[h];
+  ok('complete', roundsComplete());
+  ok('an unbreakable tie still resolves to a single player key', KEYS.includes(officialWinner()));
+}
+reset();
+ok('GROUP photo is a data URI', typeof GROUP === 'string' && GROUP.startsWith('data:image/'));
+{
+  // the main render-pass smoke test below always has every round complete, so it never actually
+  // exercises the pre-tournament (group photo) branch of viewStand() — check it here explicitly
+  S.tab = 'stand';
+  let err = null;
+  try { render(); } catch (e) { err = e; }
+  ok('Standings renders the group photo before the tournament is complete, no error', err === null, err && err.message);
+}
+reset();
+
 // ---------------------------------------------------------------- tee selection
 
 section('Tee selection');
@@ -382,7 +425,7 @@ try {
   ok('viewTabs excludes setup', !/setup/.test(viewTabs()));
   S.tab = 'setup';
   render();
-  eq('render redirects a cached setup tab away', S.tab, 'play');
+  eq('render redirects a cached setup tab away', S.tab, 'stand');
 } finally {
   EDITOR = true;
 }

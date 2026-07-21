@@ -34,6 +34,11 @@ package.json, package-lock.json   deploy-only — declares @netlify/blobs so Net
                                runtime with "Cannot find module '@netlify/blobs'" without a
                                root-level one too. Confirmed by hitting the live /api/sync
                                endpoint and seeing that exact error. Don't remove this.
+assets/                        source images (logo, player photos) — not read by the app at
+                               runtime, everything needed from them is already embedded as
+                               base64 in the HTML. Kept only so they can be re-cropped/swapped
+                               later; safe to ignore.
+mile_high_invitational.xlsx   original source spreadsheet — see "Verification status" below
 ```
 
 ## How to test
