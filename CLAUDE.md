@@ -95,10 +95,13 @@ Everything lives in one `<script>` block, in this order:
    row every tab's header starts with) and `roundHeadHtml(sub)` (the round-picker dropdown, used
    by `viewPlay()`/`viewCard()` only). Full re-render on every interaction. No virtual DOM, no
    diffing, no event listeners — inline `onclick` handlers calling global functions.
-   `viewTabs()`/`render()` hide the Setup tab and redirect away from it whenever `!EDITOR`.
+   `viewSetup()` shows viewers a read-only subset (handicap indexes, course handicaps, rules in
+   force) and hides the rest (lock/unlock, saving status, backup code, restore, export, erase) —
+   see the Decisions table below. `viewTabs()` lists Setup for everyone now; only its *contents*
+   branch on `EDITOR`.
 6. **Actions** — mutate `S`, call `render()`. The data-mutating ones (`setTee`, `bump`, `setPar`,
-   `setName`, `setIdx`, `toggleLock`, `wipe`, `restore`) start with `if(!EDITOR)return;` — cheap
-   defense in depth, though the real security boundary is the server-side token check in
+   `setIdx`, `toggleLock`, `wipe`, `restore`) start with `if(!EDITOR)return;` — cheap defense in
+   depth, though the real security boundary is the server-side token check in
    `netlify/functions/sync.js`, since a client-side flag can always be bypassed via devtools.
 
 ### The `R(n)` indirection matters
@@ -153,6 +156,15 @@ add another required field to `S`, give it the same treatment here rather than a
 (pre-tee-selection) and `MHI2`. Keep older versions loading — the user may be restoring a code
 they texted themselves days earlier.
 
+**Dark mode lives outside all of this, on purpose.** `DARK` (search for "local UI preference:
+dark mode") is a fourth, independent `localStorage` key (`mhi_dark`) — not a field on `S`. It's
+never read/written by `encode()`/`decode()`/`load()`/`blank()`, and `applySynced()` doesn't touch
+it either. That's deliberate: dark mode is a per-device display setting, not tournament data —
+the editor and every viewer each pick their own, and it must survive (or not survive) independent
+of whatever backup code gets restored or whatever the sync poll pulls in. If you ever find
+yourself tempted to fold it into `S` "for consistency," don't — that would make it sync to every
+viewer from the editor's device, which is the opposite of what was asked for.
+
 ## Constraints — check before proposing changes
 
 - **No dependencies, no build, one file.** The app itself is still exactly one dependency-free
@@ -170,7 +182,9 @@ they texted themselves days earlier.
   Two rules that are easy to break accidentally:
   - The two team tints must differ in **luminance**, not just hue. An earlier version had them at
     a 1.01 ratio; in glare the teams became indistinguishable. Current gap is 1.60. If you touch
-    `--t1bg` / `--t2bg`, re-check the ratio.
+    `--t1bg` / `--t2bg`, re-check the ratio. Dark mode's `html.dark{...}` block (see below) has
+    its own `--t1bg`/`--t2bg` recomputed for a dark ground with a ~1.63 gap — check *that* pair
+    too if you touch it, the light-mode ratio doesn't cover it.
   - Avoid red/green as the team pair. ~1 in 12 men can't separate them.
 - **`localStorage` is blocked in the claude.ai artifact preview.** It fails gracefully to memory
   there. This is expected — don't "fix" it. It works on a real device.
@@ -194,6 +208,9 @@ they texted themselves days earlier.
 | Tab order is Standings, Play, Scorecard, Trip, Setup; Standings is the default tab | Standings (with the pre-tournament group photo / post-tournament champion reveal) is meant to be the "landing" screen. Applies to `blank()`'s default only — an existing device with saved state keeps whatever tab it last had open, per the normal `S.tab` persistence behavior; this was a deliberate choice to preserve mid-round resume convenience, not an oversight. |
 | Card tab renamed "Scorecard" | Both the tab-bar label and the in-page eyebrow now read "Scorecard" — they're deliberately kept identical so the eyebrow always matches the tab you're on (same reasoning applied to Standings' eyebrow, which used to say "Overall"). |
 | Standings shows a group photo pre-tournament, individual "gold jacket" champion photo post-tournament | Swap is driven by `roundsComplete()`. Sized differently on purpose: the group photo is unconstrained (full original aspect ratio, can push the leaderboard below the fold) per explicit user preference over an earlier cropped/height-capped version; the champion photo is capped (`max-width:260px`) since it appears alongside the leaderboard, not in place of it. |
+| Player names (`DEF`'s `A`/`B`/`C`/`D` → Mike/Mark/Noah/Nate) are locked constants, not editable in Setup | `FACES`/`HERO` are real photos of specific people, keyed by the same `A`–`D` letters — an editable name field let the Setup tab drift out of sync with whose photo actually shows (rename player A and Mike's face still displays, now mislabeled). Setup now renders the name as static text; `setName()` was removed entirely, and `decode()` ignores the names field a backup code carries (kept only for `MHI1`/`MHI2` codec backward-compatibility) rather than letting a hand-edited or stray code rename anyone. If a future trip has different players, treat that as a new `DEF`/`FACES`/`HERO` edit, not a runtime rename feature. |
+| Setup tab is visible to viewers, but only three read-only sections (handicap indexes, course handicaps, rules in force) | Reversed from the original sync-feature design, which hid Setup entirely for `!EDITOR`. Viewers now get to see everyone's handicaps and the rules without needing edit access; the index `<input>`s render `disabled` for a viewer (on top of `setIdx()`'s existing `if(!EDITOR)return;` guard) so they read as informational, not interactive. Everything else in `viewSetup()` — lock/unlock, saving status, backup code, restore-from-code, export, erase-all-scores — stays behind an `if(EDITOR){...}` block, since those are all editor-only concerns (a viewer has no local state worth backing up, and erase/restore/lock are write operations gated server-side anyway). |
+| Dark mode toggle in Setup is shown to everyone, editor and viewers alike, unconditionally | It's a display preference, not tournament data — sits outside the `if(EDITOR)` block entirely (see the "Appearance" card in `viewSetup()`) rather than being restricted like the rest of Setup. Backed by its own `localStorage` key (`mhi_dark`), not `S` — see the dedicated note in the Storage section above for why it must never move into `S`. |
 
 ## Verification status
 

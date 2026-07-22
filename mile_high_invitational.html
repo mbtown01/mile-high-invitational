@@ -17,9 +17,22 @@
   --t1:#17693F; --t1bg:#E9F4EC;
   --t2:#7A2456; --t2bg:#DDB6CB;
   --gold:#7A5A00; --goldbg:#F7E9C4;
+  --warn:#8C2020; --warnline:#E3C3C3; --bannerline:#E8DBBE;
   --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;
   --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
   --safe-b:env(safe-area-inset-bottom,0px);
+}
+/* dark mode — a local, per-device display preference (toggled from Setup, never synced or
+   saved in S/the backup codec). Same "Fairway" hues, just recomputed for a dark ground so the
+   t1bg/t2bg luminance gap stays >=1.6 per the sun-readability rule below — don't tweak these
+   without re-checking that ratio. */
+html.dark{
+  --ink:#F0ECDD; --ink2:#B7B29C; --ink3:#847F6B;
+  --paper:#14170F; --card:#1D2116; --line:#33362A; --line2:#484B39;
+  --t1:#45C98C; --t1bg:#0D1912;
+  --t2:#E895C0; --t2bg:#5C2C44;
+  --gold:#E8C868; --goldbg:#3A2E13;
+  --warn:#FF8A7A; --warnline:#5C2C26; --bannerline:#4A3B1A;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0}
@@ -140,7 +153,10 @@ header{background:var(--card);border-bottom:1px solid var(--line);padding:10px 1
 .btn{display:block;width:100%;padding:13px;border:1px solid var(--line2);border-radius:10px;background:var(--card);
   font-size:15px;font-weight:600;text-align:center;margin-top:10px}
 .btn:active{background:var(--paper)}
-.btn.warn{color:#8C2020;border-color:#E3C3C3}
+.btn.warn{color:var(--warn);border-color:var(--warnline)}
+.tglbtn{padding:7px 16px;border-radius:20px;border:1px solid var(--line2);background:var(--paper);
+  font-size:13px;font-weight:600;color:var(--ink2)}
+.tglbtn.on{background:var(--ink);border-color:var(--ink);color:var(--card)}
 input[type=number],input[type=text]{width:88px;padding:9px 10px;border:1px solid var(--line2);border-radius:8px;
   background:var(--card);font-family:var(--mono);font-size:16px;text-align:right;color:var(--ink)}
 input[type=text]{text-align:left;font-family:var(--sans);width:120px}
@@ -185,7 +201,7 @@ nav.tabs button{flex:1;padding:9px 0 8px;font-size:10px;letter-spacing:.05em;tex
 nav.tabs button.on{color:var(--ink)}
 nav.tabs .g{font-family:var(--mono);font-size:15px;line-height:1}
 .hide{display:none}
-.banner{background:var(--goldbg);color:var(--gold);font-size:12.5px;padding:9px 16px;text-align:center;border-bottom:1px solid #E8DBBE}
+.banner{background:var(--goldbg);color:var(--gold);font-size:12.5px;padding:9px 16px;text-align:center;border-bottom:1px solid var(--bannerline)}
 </style>
 </head>
 <body>
@@ -404,11 +420,14 @@ function decode(str){
     var p=str.split("|");
     var v2=(p[0]==="MHI2");
     if((p[0]!=="MHI1"&&!v2)||p.length<5)return null;
-    var nm=p[1].split("~"),ix=p[2].split("~"),g=v2?p[5]:p[4];
+    var ix=p[2].split("~"),g=v2?p[5]:p[4];
     if(g.length!==432)return null;
     var s=blank();
     KEYS.forEach(function(k,i){
-      if(nm[i])s.players[k].name=nm[i];
+      /* names are locked constants (see DEF) — the codec still carries a names field for
+         backward compatibility with existing MHI1/MHI2 codes, but decode() ignores it rather
+         than letting a hand-edited or stray code rename a player and desync from FACES/HERO,
+         which are real photos of specific people, not editable identities */
       var f=parseFloat(ix[i]);if(!isNaN(f))s.players[k].index=f;
     });
     s.locked=(p[3]==="L");
@@ -452,6 +471,28 @@ function save(){
   pushState();
 }
 var S=load();
+
+/* ---------- local UI preference: dark mode ----------
+   Per-device only — deliberately kept out of S entirely, so it's never written into the backup
+   codec, never pushed/pulled through sync, and never overwritten by applySynced(). Every viewer
+   and the editor each control their own screen. */
+var DARK=(function(){
+  if(STORE.ok){try{return localStorage.getItem("mhi_dark")==="1"}catch(e){return false}}
+  return false;
+})();
+function applyDark(){
+  if(typeof document==="undefined")return;
+  document.documentElement.classList.toggle("dark",DARK);
+  var m=document.querySelector('meta[name="theme-color"]');
+  if(m)m.setAttribute("content",DARK?"#14170F":"#F3EEE2");
+}
+function toggleDark(){
+  DARK=!DARK;
+  if(STORE.ok){try{localStorage.setItem("mhi_dark",DARK?"1":"0")}catch(e){}}
+  applyDark();
+  render();
+}
+applyDark();
 
 /* ---------- sync: single editor, read-only viewers ---------- */
 function editTokenFrom(search){
@@ -701,7 +742,6 @@ var $=function(id){return document.getElementById(id)};
 function esc(s){return String(s).replace(/[&<>]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;"}[c]})}
 
 function render(){
-  if(!EDITOR&&S.tab==="setup")S.tab="stand";
   var app=$("app");
   if(S.tab==="trip")app.innerHTML=viewTrip();
   else if(S.tab==="play")app.innerHTML=viewPlay();
@@ -714,8 +754,7 @@ function render(){
   save();
 }
 function viewTabs(){
-  var t=[["stand","\u2691","Standings"],["play","\u26F3","Play"],["card","\u25A6","Scorecard"],["trip","\u{1F9ED}","Trip"],["setup","\u2699","Setup"]];
-  if(!EDITOR)t=t.filter(function(x){return x[0]!=="setup"});
+  var t=[["stand","\u{1F3C6}","Standings"],["play","\u26F3","Play"],["card","\u{1F4CB}","Scorecard"],["trip","\u{1F9ED}","Trip"],["setup","\u2699\uFE0F","Setup"]];
   return t.map(function(x){return '<button class="'+(S.tab===x[0]?"on":"")+'" onclick="go(\''+x[0]+'\')"><span class="g">'+x[1]+'</span>'+x[2]+'</button>'}).join("");
 }
 function go(t){S.tab=t;render()}
@@ -992,11 +1031,12 @@ function nn(v){return v===9999?"—":v}
 
 function viewSetup(){
   var out='<header>'+tabHeadHtml('Setup','Players and handicaps')+'<div class="hdr-sub">'+
-    (S.locked?"Locked for the tournament":"Set indexes, then lock before round 1")+'</div><div style="height:8px"></div></header>';
+    (EDITOR?(S.locked?"Locked for the tournament":"Set indexes, then lock before round 1"):"View only")+
+    '</div><div style="height:8px"></div></header>';
   out+='<div class="sec"><div class="card"><h2>Handicap indexes</h2>';
   KEYS.forEach(function(k){
-    out+='<div class="line"><span><span class="eyebrow">'+k+'</span> <input type="text" value="'+esc(S.players[k].name)+'" '+(S.locked?"disabled":"")+' onchange="setName(\''+k+'\',this.value)"></span>'+
-      '<input type="number" step="0.1" value="'+S.players[k].index+'" '+(S.locked?"disabled":"")+' onchange="setIdx(\''+k+'\',this.value)"></div>';
+    out+='<div class="line"><span><span class="eyebrow">'+k+'</span> <strong>'+esc(S.players[k].name)+'</strong></span>'+
+      '<input type="number" step="0.1" value="'+S.players[k].index+'" '+((S.locked||!EDITOR)?"disabled":"")+' onchange="setIdx(\''+k+'\',this.value)"></div>';
   });
   out+='</div>';
 
@@ -1018,29 +1058,36 @@ function viewSetup(){
   out+='<div class="line"><span class="muted">Nassau rounds pay 4 points per player for each of front 9, back 9 and total 18. A tie pays 2 each.</span></div>';
   out+='<div class="line"><span class="muted">Round 6 pays 8 / 4 / 2 / 1, with tied players splitting the pooled points.</span></div></div>';
 
-  out+='<button class="btn" onclick="toggleLock()">'+(S.locked?"Unlock handicaps":"Lock handicaps for the trip")+'</button>';
-  out+='<div class="card"><h2>Saving</h2>';
-  out+='<div class="line"><span>Automatic save</span><span class="'+(STORE.ok?"":"muted")+'" style="font-weight:600;color:'+(STORE.ok?"var(--t1)":"#8C2020")+'">'+(STORE.ok?"On":"Not available")+'</span></div>';
-  out+='<div class="line"><span class="muted">'+(STORE.ok
-    ? 'Scores are written to this device every time you tap. Closing the app, quitting Safari or restarting the phone will not lose anything.'
-    : 'This page is running from a location where the browser refuses to save. Nothing is being written to disk. Copy the backup code below after every round.')+'</span></div>';
-  if(S.saved)out+='<div class="line"><span class="muted">Last saved</span><span class="num muted">'+new Date(S.saved).toLocaleString()+'</span></div>';
+  out+='<div class="card"><h2>Appearance</h2>';
+  out+='<div class="line"><span>Dark mode</span><button class="tglbtn'+(DARK?" on":"")+'" onclick="toggleDark()">'+(DARK?"On":"Off")+'</button></div>';
+  out+='<div class="line"><span class="muted">Saved on this device only — everyone viewing the app sets their own.</span></div></div>';
+
+  if(EDITOR){
+    out+='<button class="btn" onclick="toggleLock()">'+(S.locked?"Unlock handicaps":"Lock handicaps for the trip")+'</button>';
+    out+='<div class="card"><h2>Saving</h2>';
+    out+='<div class="line"><span>Automatic save</span><span class="'+(STORE.ok?"":"muted")+'" style="font-weight:600;color:'+(STORE.ok?"var(--t1)":"var(--warn)")+'">'+(STORE.ok?"On":"Not available")+'</span></div>';
+    out+='<div class="line"><span class="muted">'+(STORE.ok
+      ? 'Scores are written to this device every time you tap. Closing the app, quitting Safari or restarting the phone will not lose anything.'
+      : 'This page is running from a location where the browser refuses to save. Nothing is being written to disk. Copy the backup code below after every round.')+'</span></div>';
+    if(S.saved)out+='<div class="line"><span class="muted">Last saved</span><span class="num muted">'+new Date(S.saved).toLocaleString()+'</span></div>';
+    out+='</div>';
+
+    out+='<div class="card"><h2>Backup code</h2>';
+    out+='<div class="line"><span class="muted">The whole tournament in one line of text. Paste it into Notes or text it to yourself. Pasting it back below restores everything exactly.</span></div>';
+    out+='<div style="padding:0 14px 14px"><textarea readonly style="height:96px" onclick="this.select()">'+esc(encode(S))+'</textarea>';
+    out+='<div class="muted" style="text-align:center">Tap to select, then copy.</div></div></div>';
+
+    out+='<div class="card"><h2>Restore from a code</h2>';
+    out+='<div style="padding:14px"><textarea id="rest" style="height:80px" placeholder="Paste a backup code here"></textarea>';
+    out+='<button class="btn" onclick="restore()">Restore this tournament</button></div></div>';
+
+    out+='<button class="btn" onclick="dlBackup()">Save backup file to Files</button>';
+    out+='<button class="btn" onclick="showExport()">Export readable summary</button>';
+    out+='<div id="expbox"></div>';
+    out+='<button class="btn warn" onclick="wipe()">Erase all scores</button>';
+    out+='<div class="muted" style="text-align:center;margin-top:14px">Scores are saved on this device only.</div>';
+  }
   out+='</div>';
-
-  out+='<div class="card"><h2>Backup code</h2>';
-  out+='<div class="line"><span class="muted">The whole tournament in one line of text. Paste it into Notes or text it to yourself. Pasting it back below restores everything exactly.</span></div>';
-  out+='<div style="padding:0 14px 14px"><textarea readonly style="height:96px" onclick="this.select()">'+esc(encode(S))+'</textarea>';
-  out+='<div class="muted" style="text-align:center">Tap to select, then copy.</div></div></div>';
-
-  out+='<div class="card"><h2>Restore from a code</h2>';
-  out+='<div style="padding:14px"><textarea id="rest" style="height:80px" placeholder="Paste a backup code here"></textarea>';
-  out+='<button class="btn" onclick="restore()">Restore this tournament</button></div></div>';
-
-  out+='<button class="btn" onclick="dlBackup()">Save backup file to Files</button>';
-  out+='<button class="btn" onclick="showExport()">Export readable summary</button>';
-  out+='<div id="expbox"></div>';
-  out+='<button class="btn warn" onclick="wipe()">Erase all scores</button>';
-  out+='<div class="muted" style="text-align:center;margin-top:14px">Scores are saved on this device only.</div></div>';
   return out;
 }
 
@@ -1074,7 +1121,6 @@ function setPar(k){
   S.scores[S.round][k][h]=(gross(S.round,k,h)===null)?r.pars[h]:null;
   render();
 }
-function setName(k,v){if(!EDITOR)return;S.players[k].name=v.trim()||S.players[k].name;render()}
 function setIdx(k,v){if(!EDITOR)return;var f=parseFloat(v);if(!isNaN(f)){S.players[k].index=f}render()}
 function toggleLock(){
   if(!EDITOR)return;

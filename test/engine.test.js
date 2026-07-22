@@ -44,7 +44,8 @@ global.document = {
   getElementById: () => ({ innerHTML: '', value: '' }),
   querySelector: () => null,
   createElement: () => ({ click() {} }),
-  body: { appendChild() {}, removeChild() {} }
+  body: { appendChild() {}, removeChild() {} },
+  documentElement: { classList: { _set: new Set(), toggle(cls, on) { on ? this._set.add(cls) : this._set.delete(cls); } } }
 };
 global.alert = m => { global._lastAlert = m; };
 global.confirm = () => true;
@@ -418,16 +419,51 @@ section('applySynced');
      ['card', 4, 9, false]);
 }
 
-section('Setup tab is hidden for viewers');
+section('Setup tab is visible but locked down for viewers');
 reset();
 EDITOR = false;
 try {
-  ok('viewTabs excludes setup', !/setup/.test(viewTabs()));
+  ok('viewTabs still includes setup', /setup/.test(viewTabs()));
   S.tab = 'setup';
   render();
-  eq('render redirects a cached setup tab away', S.tab, 'stand');
+  eq('render does not redirect a viewer away from setup', S.tab, 'setup');
+  var viewerHtml = viewSetup();
+  ok('viewer sees handicap indexes', /Handicap indexes/.test(viewerHtml));
+  ok('viewer sees course handicaps', /Course handicaps/.test(viewerHtml));
+  ok('viewer sees rules in force', /Rules in force/.test(viewerHtml));
+  ok('index inputs are disabled for a viewer', /<input type="number"[^>]*disabled/.test(viewerHtml));
+  ok('viewer does not see the backup code section', !/Backup code/.test(viewerHtml));
+  ok('viewer does not see the restore section', !/Restore from a code/.test(viewerHtml));
+  ok('viewer does not see the erase-scores button', !/Erase all scores/.test(viewerHtml));
+  ok('viewer does not see the lock/unlock button', !/Lock handicaps for the trip/.test(viewerHtml));
+  ok('viewer still sees the appearance/dark-mode card', /Appearance/.test(viewerHtml) && /Dark mode/.test(viewerHtml));
 } finally {
   EDITOR = true;
+  S.tab = 'stand';
+}
+
+section('Dark mode is a local, per-device preference');
+{
+  const startedDark = DARK;
+  try {
+    DARK = false;
+    toggleDark();
+    ok('toggleDark flips DARK on', DARK === true);
+    eq('dark preference is persisted to its own localStorage key', localStorage.getItem('mhi_dark'), '1');
+    toggleDark();
+    ok('toggleDark flips DARK back off', DARK === false);
+    eq('off is persisted too', localStorage.getItem('mhi_dark'), '0');
+
+    ok('S carries no dark-mode field', !('dark' in S));
+    ok('encode(S) does not embed dark mode', encode(S).indexOf('dark') === -1);
+    const cur = { players: DEF, scores: {}, locked: false, tees: dfltTees(), tab: 'stand', round: 1, hole: 1, rules: false };
+    const before = DARK;
+    applySynced({ players: DEF, scores: {}, locked: true, tees: dfltTees() }, cur);
+    eq('applySynced never touches DARK', DARK, before);
+  } finally {
+    DARK = startedDark;
+    localStorage.setItem('mhi_dark', startedDark ? '1' : '0');
+  }
 }
 
 // ---------------------------------------------------------------- render smoke test
