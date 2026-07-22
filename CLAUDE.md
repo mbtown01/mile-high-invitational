@@ -19,7 +19,9 @@ sync is a best-effort addition layered on top, never a requirement.
 ## Repository layout
 
 ```
-mile_high_invitational.html   the entire application (~57 KB)
+mile_high_invitational.html   the entire application (~500 KB — most of that is embedded base64
+                               images: logo, 4 player face crops, 4 champion/"jacket" photos, and
+                               the pre-tournament group photo; see Architecture below)
 SPEC.md                       tournament rules + verified course data
 CLAUDE.md                     this file
 test/engine.test.js           node test harness — run this after every change
@@ -34,11 +36,18 @@ package.json, package-lock.json   deploy-only — declares @netlify/blobs so Net
                                runtime with "Cannot find module '@netlify/blobs'" without a
                                root-level one too. Confirmed by hitting the live /api/sync
                                endpoint and seeing that exact error. Don't remove this.
-assets/                        source images (logo, player photos) — not read by the app at
-                               runtime, everything needed from them is already embedded as
-                               base64 in the HTML. Kept only so they can be re-cropped/swapped
-                               later; safe to ignore.
+assets/                        source images (logo, player photos, group photo) — not read by
+                               the app at runtime, everything needed from them is already
+                               embedded as base64 in the HTML. Kept only so they can be
+                               re-cropped/swapped later; safe to ignore.
 mile_high_invitational.xlsx   original source spreadsheet — see "Verification status" below
+example-backup-codes.md       hand-built backup codes for previewing the Standings "Tournament
+                               Champion" reveal (one per player winning outright, plus one
+                               engineered tie resolved by the round 6 net tiebreak). Reference
+                               only — paste into Setup → Restore to load one. If you regenerate
+                               codes like these, re-verify with the actual encode()/decode()
+                               round-trip before handing them out; a single mistyped digit here
+                               once produced a silently-wrong tournament outcome.
 ```
 
 ## How to test
@@ -67,18 +76,26 @@ Everything lives in one `<script>` block, in this order:
    rating, slope, yardage, par array, and stroke-index array. `dflt` marks the default tee.
    **`SCHEDULE`** sits right after it — same status (static, hardcoded, transcribed from the
    spreadsheet's Schedule tab), covering the whole trip's arrival/tee-times/hotels/departure.
+   Right after that: **`LOGO`, `FACES` (keyed A–D, tight face crops), `HERO` (keyed A–D, full
+   "gold jacket" photos for the champion reveal), `GROUP`** — base64 data-URI image constants.
+   Same static-data status as `ROUNDS`; source originals live in `assets/`. This is where nearly
+   all of the file's size comes from.
 2. **State** — a single global `S`. Players, lock flag, selected tees, scores, UI position.
 3. **Storage** — three layers, see below. Right after it: **editor/viewer sync** — `EDIT_TOKEN`/
    `EDITOR` (identity, from a `?edit=` URL token), `pushState()`/`pullState()`/`applySynced()`
    (best-effort push-on-save for the editor, poll-on-load for viewers, hitting the
    `netlify/functions/sync.js` endpoint). See the "Constraints" offline carve-out above.
 4. **Engine** — `R()`, `ch()`, `pipsOf()`, `net()`, `stbl()`, `computeRound()`, `standings()`,
-   plus `tripAutoIdx()`/`tripIdxNow()`/`fmtCountdown()` for the Trip tab. All pure functions of
-   `S` (and, for the trip helpers, the wall clock).
+   plus `tripAutoIdx()`/`tripIdxNow()`/`fmtCountdown()` for the Trip tab, plus
+   `roundsComplete()`/`officialWinner()` for the Standings champion reveal — see the dedicated
+   note on `officialWinner()` below, it deliberately does **not** reuse `standings()`'s sort. All
+   pure functions of `S` (and, for the trip helpers, the wall clock).
 5. **Render** — `viewTrip()`, `viewPlay()`, `viewCard()`, `viewStand()`, `viewSetup()` return
-   HTML strings. Full re-render on every interaction. No virtual DOM, no diffing, no event
-   listeners — inline `onclick` handlers calling global functions. `viewTabs()`/`render()` hide
-   the Setup tab and redirect away from it whenever `!EDITOR`.
+   HTML strings, sharing two small helpers: `tabHeadHtml(eyebrow,title)` (the eyebrow/title/logo
+   row every tab's header starts with) and `roundHeadHtml(sub)` (the round-picker dropdown, used
+   by `viewPlay()`/`viewCard()` only). Full re-render on every interaction. No virtual DOM, no
+   diffing, no event listeners — inline `onclick` handlers calling global functions.
+   `viewTabs()`/`render()` hide the Setup tab and redirect away from it whenever `!EDITOR`.
 6. **Actions** — mutate `S`, call `render()`. The data-mutating ones (`setTee`, `bump`, `setPar`,
    `setName`, `setIdx`, `toggleLock`, `wipe`, `restore`) start with `if(!EDITOR)return;` — cheap
    defense in depth, though the real security boundary is the server-side token check in
@@ -94,6 +111,18 @@ tee's data.
 `R()` and `pipsCached()` are memoised in `_rc` / `_pc`. **Both caches must be cleared whenever a
 handicap index or tee selection changes.** `save()` clears them; `setTee()` clears them
 explicitly. If you add another mutation path that touches indexes or tees, clear them there too.
+
+### Two different tiebreaks — don't merge them
+
+`standings().arr`'s sort (used for the everyday leaderboard list on Standings) breaks ties
+**alphabetically by name** — deliberate, for a calm, stable-looking list while the tournament is
+still in progress. `officialWinner()` (used only for the end-of-tournament champion reveal)
+breaks ties using the **real tournament rule**: lowest net score in round 6, then round 4, then
+round 2 (see SPEC.md / the "Tiebreak" card on Standings). These can disagree — e.g. two players
+tied on points might list in one order but the *actual* champion is the other one. This is
+correct, not a bug: don't "simplify" `officialWinner()` to just read `standings().arr[0]`, and
+don't change `standings()`'s tiebreak to match the official rule (that was tried first and made
+the casual list feel arbitrarily ordered instead of intuitive-alphabetical).
 
 ### Storage — three independent layers
 
@@ -111,6 +140,14 @@ explicitly. If you add another mutation path that touches indexes or tees, clear
 
 **Why three:** `localStorage` throws a SecurityError when the origin is `file:` scheme, which is
 exactly how someone opens an HTML file from the iOS Files app. Don't remove the fallbacks.
+
+**`load()` self-heals missing fields.** A real device once had a saved state missing `S.tees`
+entirely (predates the tee-selection feature, or otherwise corrupted) — every *read* path
+(`R()`) already tolerated this via a defensive fallback, but `setTee()`'s *write* path
+(`S.tees[n]=i`) didn't, and threw silently on tap with no visible error. `load()` now does
+`if(!s.tees)s.tees=dfltTees()`, same pattern as the pre-existing `if(!s.saved)s.saved=0`. If you
+add another required field to `S`, give it the same treatment here rather than assuming
+`blank()`/`decode()` are the only ways state gets constructed.
 
 **If you change the state shape, bump the codec.** `decode()` currently accepts `MHI1`
 (pre-tee-selection) and `MHI2`. Keep older versions loading — the user may be restoring a code
@@ -153,6 +190,10 @@ they texted themselves days earlier.
 | Rules panel opens by default on fresh install | An earlier collapsed-by-default version was invisible to the user. Discoverability beat screen economy. |
 | Trip tab has no embedded/live map, no editable schedule | Live map/traffic needs a runtime network call, which breaks the offline/one-file rule. Instead a "Directions" button deep-links to Apple Maps. `SCHEDULE` is static like `ROUNDS` — update it directly in the HTML (e.g. once the flight home time is known) rather than adding a Setup UI for it. |
 | Trip tab's position (`tripSel`) is never persisted | Deliberately excluded from `S`/`localStorage`/the backup codec, unlike `S.tab`/`round`/`hole`. It must reset to "current/next" on every fresh app open, only holding a manual scroll position within a session. |
+| `?edit=<token>` is left in the URL, not scrubbed | Reversed from an earlier version that stripped it via `history.replaceState` right after caching it. That broke "Add to Home Screen" — Safari captures whatever URL is visible at the moment you tap Share, and the app was scrubbing the token before the user could ever get there, so the saved icon always launched read-only. For this app's threat model (a friendly private trip, not adversarial) a token sitting in the address bar is an acceptable tradeoff. Don't reintroduce the scrub. |
+| Tab order is Standings, Play, Scorecard, Trip, Setup; Standings is the default tab | Standings (with the pre-tournament group photo / post-tournament champion reveal) is meant to be the "landing" screen. Applies to `blank()`'s default only — an existing device with saved state keeps whatever tab it last had open, per the normal `S.tab` persistence behavior; this was a deliberate choice to preserve mid-round resume convenience, not an oversight. |
+| Card tab renamed "Scorecard" | Both the tab-bar label and the in-page eyebrow now read "Scorecard" — they're deliberately kept identical so the eyebrow always matches the tab you're on (same reasoning applied to Standings' eyebrow, which used to say "Overall"). |
+| Standings shows a group photo pre-tournament, individual "gold jacket" champion photo post-tournament | Swap is driven by `roundsComplete()`. Sized differently on purpose: the group photo is unconstrained (full original aspect ratio, can push the leaderboard below the fold) per explicit user preference over an earlier cropped/height-capped version; the champion photo is capped (`max-width:260px`) since it appears alongside the leaderboard, not in place of it. |
 
 ## Verification status
 
@@ -173,9 +214,13 @@ calculation.
 - No service worker. Offline currently relies on the browser cache plus home-screen behaviour.
 - Not tested on the actual device in actual sun. Open questions: whether the score steppers are
   fast enough with a glove on, and whether the plum reads too strong outdoors.
-- There's a stray, stale root-level `index.html` in the repo (predates the Trip tab and the
-  `dist/`-based Netlify build) — worth deleting once the `netlify.toml` build is confirmed
-  working, to avoid two divergent copies of the app.
+- **`EDIT_TOKEN` (Netlify env var) has not been confirmed set correctly.** The sync endpoint is
+  confirmed live and correctly enforcing the check — `GET /api/sync` returns 200, `POST` without
+  a valid token returns 403 (not the 502 it threw before the root `package.json` fix) — but that
+  403 would look identical whether `EDIT_TOKEN` is unset or just doesn't match what the client
+  sent. A real end-to-end authenticated write (correct token → 200 → GET reflects it) has not
+  been verified. If editor→viewer sync still doesn't work after confirming the token is set in
+  the Netlify dashboard and matches the `?edit=` link in use, check this next.
 - Ideas raised but not built: putts/fairways tracking, multiple editors (current sync is one
   editor, many read-only viewers).
 
