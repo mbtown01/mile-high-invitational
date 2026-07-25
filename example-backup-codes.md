@@ -1,16 +1,17 @@
 # Example backup codes
 
-Test codes for previewing the Standings tab's "Tournament Champion" reveal (see
-`roundsComplete()` / `officialWinner()` in `mile_high_invitational.html`). Each code represents a
+Test codes for previewing Standings tab states — the "Tournament Champion" reveal (see
+`roundsComplete()` / `officialWinner()` in `mile_high_invitational.html`) and the mid-tournament
+leaderboard canvas (see `pointsAwarded()` / `drawLeaderboard()`). Most codes below represent a
 **complete** tournament (all 6 rounds fully scored), so pasting one in immediately triggers the
-champion image.
+champion image; one is deliberately partial to preview the in-progress leaderboard instead.
 
 **To use**: open the app as editor, go to **Setup → Restore from a code**, paste one of the codes
 below, and tap **Restore this tournament**. This replaces whatever is currently on the device —
 grab your own backup code first if you want to get back to it afterward.
 
-All five codes start everyone at net par in every round (a full field of ties) and then nudge one
-or two holes just enough to produce the labeled outcome — they're synthetic, not realistic
+All codes start everyone at net par in every round (a full field of ties) and then nudge one or
+two holes just enough to produce the labeled outcome — they're synthetic, not realistic
 scorecards.
 
 ## Mike wins outright
@@ -55,4 +56,16 @@ is the official winner even though the leaderboard shows them level on points.
 
 ```
 MHI2|Mike~Mark~Noah~Nate|18.7~4.9~10.3~14.2|U|111111|535565465553655536434454355443544435534464365453545436534564465453645536545565465564556545435455354353445534535465355463455535545565355464555535564555554546455646463445443535345535564545443535445545564555453535455645654545557546546456643434446335436345643535456436536346653535556536536356546565554565564545436464443454463434436565453464563534536565553565563534265545653556546345454435543445435344565445543455436345665445653456446345
+```
+
+## Rounds 1-3 complete, rounds 4-6 not yet started
+
+Halfway through the trip: rounds 1-3 are fully scored (with birdies, bogeys, and a double bogey
+mixed in), rounds 4-6 have no scores at all. `pointsAwarded()` is true but `roundsComplete()`
+is false, so Standings shows the mid-tournament leaderboard canvas (not the pre-tournament group
+photo, and not the post-tournament champion reveal). Current standings after 3 rounds: Noah 20,
+Mike 18, Nate 18, Mark 8.
+
+```
+MHI2|Mike~Mark~Noah~Nate|18.7~4.9~10.3~14.2|U|111111|535445374544554536424444344544555446544555455442554425445464464543445436443464454552456435534355364463535534435444455444444444524554345463346424443543453535354636563554553424243544552454343444445525464445544335334434........................................................................................................................................................................................................................
 ```

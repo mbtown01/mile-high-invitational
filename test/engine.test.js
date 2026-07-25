@@ -261,6 +261,47 @@ ok('GROUP photo is a data URI', typeof GROUP === 'string' && GROUP.startsWith('d
 }
 reset();
 
+section('Leaderboard canvas (mid-tournament)');
+reset();
+ok('pointsAwarded is false with no scores at all', !pointsAwarded());
+{
+  S.scores[1]['A'][0] = R(1).pars[0] + pipsCached('A', R(1))[0];
+  ok('pointsAwarded is still false after just a single hole', !pointsAwarded());
+  ok('group photo still shows, not the canvas, with only one hole entered',
+     !/<canvas id="lbcanvas"/.test(viewStand()) && /group-photo/.test(viewStand()));
+}
+reset();
+{
+  // all four players' front nine except one hole for one player - one hole short of paying out
+  KEYS.forEach(k => { for (let h = 0; h < 9; h++) S.scores[1][k][h] = R(1).pars[h] + pipsCached(k, R(1))[h]; });
+  S.scores[1]['D'][8] = null;
+  ok('pointsAwarded is false one hole short of a complete front nine', !pointsAwarded());
+}
+reset();
+{
+  // round 1 front nine complete for all four players - this is the earliest point Nassau/singles
+  // formats actually pay out, so the leaderboard should appear here
+  KEYS.forEach(k => { for (let h = 0; h < 9; h++) S.scores[1][k][h] = R(1).pars[h] + pipsCached(k, R(1))[h]; });
+  ok('pointsAwarded is true once a front nine is complete for all four players', pointsAwarded());
+  ok('not complete with just a front nine played', !roundsComplete());
+
+  const html = viewStand();
+  ok('shows the leaderboard canvas mid-tournament', /<canvas id="lbcanvas"/.test(html));
+  ok('does not show the group photo mid-tournament', !/group-photo/.test(html));
+  ok('does not show the champion reveal mid-tournament', !/class="champion"/.test(html));
+
+  S.tab = 'stand';
+  let err = null;
+  try { render(); } catch (e) { err = e; }
+  ok('Standings renders mid-tournament with no error', err === null, err && err.message);
+}
+reset();
+{
+  const html = viewStand();
+  ok('does not show the leaderboard canvas before the tournament starts', !/<canvas id="lbcanvas"/.test(html));
+}
+reset();
+
 // ---------------------------------------------------------------- tee selection
 
 section('Tee selection');
@@ -356,8 +397,10 @@ section('Trip logistics schedule');
      SCHEDULE.every((e, i) => i === 0 || e.date >= SCHEDULE[i - 1].date));
   const rounds = SCHEDULE.filter(e => e.kind === 'tee').map(e => e.round);
   eq('every tee event covers rounds 1-6 exactly once, in order', rounds, [1, 2, 3, 4, 5, 6]);
-  ok('only tee events and the departure ever carry a hard time',
-     SCHEDULE.every(e => e.time === null || e.kind === 'tee' || e.kind === 'departure'));
+  ok('only tee events and the arrival/departure flights ever carry a hard time',
+     SCHEDULE.every(e => e.time === null || e.kind === 'tee' || e.kind === 'arrival' || e.kind === 'departure'));
+  ok('hotel events sort to end-of-day (23:59) so they stay "next" until midnight',
+     SCHEDULE.filter(e => e.kind === 'hotel').every(e => e.sortTime === '23:59'));
   ok('every non-arrival event has an address or is explicitly address-less DEN',
      SCHEDULE.every(e => e.address || e.venue.includes('Denver International Airport')));
   ok('every tee event has a non-empty confirmation number, and only tee events do',
@@ -505,6 +548,49 @@ try {
   tripNext(); eq('tripNext clamps at the last index', tripSel, SCHEDULE.length - 1);
   tripNow(); ok('tripNow resets to auto-follow', tripSel === null);
 } catch (e) { ok('trip actions run without error', false, e.message); }
+
+section('Leaving and re-entering Trip snaps back to current/next');
+reset();
+S.tab = 'trip'; tripSel = null;
+try {
+  tripGo(SCHEDULE.length - 1);
+  eq('manual scroll holds while staying on the tab', tripSel, SCHEDULE.length - 1);
+  go('play');
+  eq('leaving the tab does not itself touch tripSel', tripSel, SCHEDULE.length - 1);
+  go('trip');
+  ok('re-entering Trip from another tab resets to auto-follow', tripSel === null);
+
+  tripGo(SCHEDULE.length - 1);
+  go('trip');
+  ok('go(\'trip\') while already on Trip leaves a manual scroll alone', tripSel === SCHEDULE.length - 1);
+} catch (e) {
+  ok('trip re-entry behavior runs without error', false, e.message);
+} finally {
+  tripSel = null; S.tab = 'stand';
+}
+
+section('Leaving and re-entering Play collapses the rules panel');
+reset();
+S.tab = 'play'; S.rules = true;
+try {
+  eq('rules starts open for this test', S.rules, true);
+  go('card');
+  eq('leaving the tab does not itself touch S.rules', S.rules, true);
+  go('play');
+  eq('re-entering Play from another tab collapses the rules panel', S.rules, false);
+
+  toggleRules();
+  eq('manual expand holds while staying on the tab', S.rules, true);
+  go('play');
+  eq('go(\'play\') while already on Play leaves a manual expand alone', S.rules, true);
+
+  go('card'); go('play');
+  eq('a later re-entry collapses it again', S.rules, false);
+} catch (e) {
+  ok('play rules-panel re-entry behavior runs without error', false, e.message);
+} finally {
+  S.rules = true; S.tab = 'stand';
+}
 
 // ---------------------------------------------------------------- summary
 

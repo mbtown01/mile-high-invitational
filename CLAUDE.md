@@ -36,10 +36,15 @@ package.json, package-lock.json   deploy-only — declares @netlify/blobs so Net
                                runtime with "Cannot find module '@netlify/blobs'" without a
                                root-level one too. Confirmed by hitting the live /api/sync
                                endpoint and seeing that exact error. Don't remove this.
-assets/                        source images (logo, player photos, group photo) — not read by
-                               the app at runtime, everything needed from them is already
-                               embedded as base64 in the HTML. Kept only so they can be
-                               re-cropped/swapped later; safe to ignore.
+assets/                        source images (logo, player photos, group photo, leaderboard
+                               background) — not read by the app at runtime, everything needed
+                               from them is already embedded as base64 in the HTML. Kept only so
+                               they can be re-cropped/swapped later; safe to ignore.
+                               leaderboard.png is the original 2MB source; leaderboard_optimized
+                               .jpg (1160x869, ~198KB) is what's actually embedded as LB_BG — if
+                               you ever regenerate it, re-measure the row/column coordinates in
+                               drawLeaderboard() (search "leaderboard canvas") against the new
+                               file rather than assuming they still line up.
 mile_high_invitational.xlsx   original source spreadsheet — see "Verification status" below
 example-backup-codes.md       hand-built backup codes for previewing the Standings "Tournament
                                Champion" reveal (one per player winning outright, plus one
@@ -77,9 +82,9 @@ Everything lives in one `<script>` block, in this order:
    **`SCHEDULE`** sits right after it — same status (static, hardcoded, transcribed from the
    spreadsheet's Schedule tab), covering the whole trip's arrival/tee-times/hotels/departure.
    Right after that: **`LOGO`, `FACES` (keyed A–D, tight face crops), `HERO` (keyed A–D, full
-   "gold jacket" photos for the champion reveal), `GROUP`** — base64 data-URI image constants.
-   Same static-data status as `ROUNDS`; source originals live in `assets/`. This is where nearly
-   all of the file's size comes from.
+   "gold jacket" photos for the champion reveal), `GROUP`, `LB_BG`** — base64 data-URI image
+   constants. Same static-data status as `ROUNDS`; source originals live in `assets/`. This is
+   where nearly all of the file's size comes from.
 2. **State** — a single global `S`. Players, lock flag, selected tees, scores, UI position.
 3. **Storage** — three layers, see below. Right after it: **editor/viewer sync** — `EDIT_TOKEN`/
    `EDITOR` (identity, from a `?edit=` URL token), `pushState()`/`pullState()`/`applySynced()`
@@ -87,9 +92,10 @@ Everything lives in one `<script>` block, in this order:
    `netlify/functions/sync.js` endpoint). See the "Constraints" offline carve-out above.
 4. **Engine** — `R()`, `ch()`, `pipsOf()`, `net()`, `stbl()`, `computeRound()`, `standings()`,
    plus `tripAutoIdx()`/`tripIdxNow()`/`fmtCountdown()` for the Trip tab, plus
-   `roundsComplete()`/`officialWinner()` for the Standings champion reveal — see the dedicated
-   note on `officialWinner()` below, it deliberately does **not** reuse `standings()`'s sort. All
-   pure functions of `S` (and, for the trip helpers, the wall clock).
+   `roundsComplete()`/`pointsAwarded()`/`officialWinner()` for the Standings tab's three-way
+   photo/canvas swap — see the dedicated note on `officialWinner()` below, it deliberately does
+   **not** reuse `standings()`'s sort. All pure functions of `S` (and, for the trip helpers, the
+   wall clock).
 5. **Render** — `viewTrip()`, `viewPlay()`, `viewCard()`, `viewStand()`, `viewSetup()` return
    HTML strings, sharing two small helpers: `tabHeadHtml(eyebrow,title)` (the eyebrow/title/logo
    row every tab's header starts with) and `roundHeadHtml(sub)` (the round-picker dropdown, used
@@ -201,13 +207,14 @@ viewer from the editor's device, which is the opposite of what was asked for.
 | Max net double bogey applies in **every** round | User override; the spreadsheet only stated it for rounds 4–6. |
 | Default tee = "closest to 6200" for all six rounds | Includes Bear Dance White, changed from the spreadsheet's White/Blue. |
 | Tees lock once any score exists in that round | Prevents mid-round changes silently rewriting every handicap. |
-| Rules panel opens by default on fresh install | An earlier collapsed-by-default version was invisible to the user. Discoverability beat screen economy. |
+| Rules panel (`S.rules`) starts open in `blank()`, but `go()` force-collapses it on every re-entry to Play from another tab | The `blank()` default of `true` is a vestige of an earlier collapsed-by-default version that was invisible to a first-time user — discoverability beat screen economy. That still governs the very first time a fresh install lands on Play. But `S.rules` persists across tab switches like the rest of `S`, so without the `go()` guard it would silently stay expanded (or collapsed) indefinitely based on whatever it was last set to. User override: closed is now the expected state every time you arrive at Play from elsewhere, even the first time — same "manual state only holds while you stay on the tab" pattern as `tripSel` above, not tournament data, so no `if(!EDITOR)` guard needed. |
 | Trip tab has no embedded/live map, no editable schedule | Live map/traffic needs a runtime network call, which breaks the offline/one-file rule. Instead a "Directions" button deep-links to Apple Maps. `SCHEDULE` is static like `ROUNDS` — update it directly in the HTML (e.g. once the flight home time is known) rather than adding a Setup UI for it. |
-| Trip tab's position (`tripSel`) is never persisted | Deliberately excluded from `S`/`localStorage`/the backup codec, unlike `S.tab`/`round`/`hole`. It must reset to "current/next" on every fresh app open, only holding a manual scroll position within a session. |
+| Trip tab's position (`tripSel`) is never persisted, and resets on every re-entry to the tab | Deliberately excluded from `S`/`localStorage`/the backup codec, unlike `S.tab`/`round`/`hole`. Resets to "current/next" (`tripSel=null`) on a fresh app open, and also every time `go('trip')` is called *from a different tab* — see the guard in `go()`. A manual scroll (`tripPrev`/`tripNext`/`tripGo`) only holds while you stay on the Trip tab; switching to Play/Scorecard/etc. and back snaps it forward again. This is intentional: the owner wants a glance at Trip mid-tournament to always show what's coming up next, not wherever he last scrolled. |
 | `?edit=<token>` is left in the URL, not scrubbed | Reversed from an earlier version that stripped it via `history.replaceState` right after caching it. That broke "Add to Home Screen" — Safari captures whatever URL is visible at the moment you tap Share, and the app was scrubbing the token before the user could ever get there, so the saved icon always launched read-only. For this app's threat model (a friendly private trip, not adversarial) a token sitting in the address bar is an acceptable tradeoff. Don't reintroduce the scrub. |
 | Tab order is Standings, Play, Scorecard, Trip, Setup; Standings is the default tab | Standings (with the pre-tournament group photo / post-tournament champion reveal) is meant to be the "landing" screen. Applies to `blank()`'s default only — an existing device with saved state keeps whatever tab it last had open, per the normal `S.tab` persistence behavior; this was a deliberate choice to preserve mid-round resume convenience, not an oversight. |
 | Card tab renamed "Scorecard" | Both the tab-bar label and the in-page eyebrow now read "Scorecard" — they're deliberately kept identical so the eyebrow always matches the tab you're on (same reasoning applied to Standings' eyebrow, which used to say "Overall"). |
 | Standings shows a group photo pre-tournament, individual "gold jacket" champion photo post-tournament | Swap is driven by `roundsComplete()`. Sized differently on purpose: the group photo is unconstrained (full original aspect ratio, can push the leaderboard below the fold) per explicit user preference over an earlier cropped/height-capped version; the champion photo is capped (`max-width:260px`) since it appears alongside the leaderboard, not in place of it. |
+| Standings has a *third* image state mid-tournament: a `<canvas>` with the `LB_BG` leaderboard background, live standings drawn on top | `pointsAwarded()` gates it, sitting between the pre-tournament group photo and the post-tournament champion reveal — `viewStand()`'s branching is `roundsComplete() → HERO` / `else pointsAwarded() → canvas` / `else → GROUP`. `pointsAwarded()` deliberately requires a *complete front nine for all four players in some round*, not just "any score entered anywhere" — that's the earliest point the scoring formats actually pay out points (Nassau/singles rounds pay per 9), so one stray hole shouldn't flip Standings over before there's real data to show. Drawing happens in `drawLeaderboard()` (search "leaderboard canvas"), called from `render()` right after `viewStand()` sets `innerHTML` — it has to be imperative (`ctx.fillText`) since `viewStand()` only returns an HTML string, not real DOM. Row/column pixel coordinates (`ROW_Y`/`NAME_X`/`POINTS_CX`) were measured directly against the embedded background image, not computed from CSS — if the background image changes, they need re-measuring, not just resizing. Player order and point values reuse `standings()` (the same casual/alphabetical-tiebreak sort as the `.lb` rows below it), not `officialWinner()`. Text color/font are a placeholder (`#011C3B`, system sans-serif) pending real font files from the owner. Guarded by `if(typeof window==="undefined")return;` (same pattern as `pushState`/`pullState`) so it's a no-op under the Node test harness, which stubs `document` but not `Image`/canvas. |
 | Player names (`DEF`'s `A`/`B`/`C`/`D` → Mike/Mark/Noah/Nate) are locked constants, not editable in Setup | `FACES`/`HERO` are real photos of specific people, keyed by the same `A`–`D` letters — an editable name field let the Setup tab drift out of sync with whose photo actually shows (rename player A and Mike's face still displays, now mislabeled). Setup now renders the name as static text; `setName()` was removed entirely, and `decode()` ignores the names field a backup code carries (kept only for `MHI1`/`MHI2` codec backward-compatibility) rather than letting a hand-edited or stray code rename anyone. If a future trip has different players, treat that as a new `DEF`/`FACES`/`HERO` edit, not a runtime rename feature. |
 | Setup tab is visible to viewers, but only three read-only sections (handicap indexes, course handicaps, rules in force) | Reversed from the original sync-feature design, which hid Setup entirely for `!EDITOR`. Viewers now get to see everyone's handicaps and the rules without needing edit access; the index `<input>`s render `disabled` for a viewer (on top of `setIdx()`'s existing `if(!EDITOR)return;` guard) so they read as informational, not interactive. Everything else in `viewSetup()` — lock/unlock, saving status, backup code, restore-from-code, export, erase-all-scores — stays behind an `if(EDITOR){...}` block, since those are all editor-only concerns (a viewer has no local state worth backing up, and erase/restore/lock are write operations gated server-side anyway). |
 | Dark mode toggle in Setup is shown to everyone, editor and viewers alike, unconditionally | It's a display preference, not tournament data — sits outside the `if(EDITOR)` block entirely (see the "Appearance" card in `viewSetup()`) rather than being restricted like the rest of Setup. Backed by its own `localStorage` key (`mhi_dark`), not `S` — see the dedicated note in the Storage section above for why it must never move into `S`. |
