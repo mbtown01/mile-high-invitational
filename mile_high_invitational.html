@@ -817,44 +817,6 @@
       color: var(--gold)
     }
 
-    /* leaderboard */
-    .lb {
-      display: flex;
-      align-items: center;
-      gap: 11px;
-      padding: 12px 14px;
-      border-top: 1px solid var(--line)
-    }
-
-    .lb:first-of-type {
-      border-top: none
-    }
-
-    .lb .who {
-      flex: 1;
-      min-width: 0
-    }
-
-    .lb .pts {
-      font-family: var(--mono);
-      font-size: 21px;
-      font-weight: 700
-    }
-
-    .bar {
-      height: 4px;
-      background: var(--line);
-      border-radius: 2px;
-      margin-top: 5px;
-      overflow: hidden
-    }
-
-    .bar i {
-      display: block;
-      height: 100%;
-      background: var(--ink)
-    }
-
     /* champion reveal — only shown once every round is complete */
     .champion {
       background: var(--card);
@@ -1842,7 +1804,7 @@
     function segSumG(r, k, s, e, isStbl) { var t = 0, any = false; for (var i = s; i < e; i++) { var v = isStbl ? stbl(r.n, k, i) : gross(r.n, k, i); if (v !== null) { t += v; any = true } } return any ? t : "" }
 
     function viewStand() {
-      var st = standings(), max = Math.max(1, st.arr[0].pts);
+      var st = standings();
       var out = '<header>' + tabHeadHtml('Standings', 'Mile High Invitational') +
         '<div class="hdr-sub">119 field points &middot; 60 available per player</div><div style="height:8px"></div></header>';
       out += '<div class="sec">';
@@ -1856,12 +1818,6 @@
       } else {
         out += '<img src="' + GROUP + '" alt="" class="group-photo">';
       }
-      out += '<div class="card">';
-      st.arr.forEach(function (x) {
-        out += '<div class="lb"><img src="' + FACES[x.k] + '" alt="" class="face"><div class="who"><div class="nm">' + esc(S.players[x.k].name) +
-          '</div><div class="bar"><i style="width:' + (x.pts / 60 * 100) + '%"></i></div></div><div class="pts">' + fmtP(x.pts) + '</div></div>';
-      });
-      out += '</div>';
 
       out += '<div class="card"><h2>Points by round</h2><div class="gridwrap"><table class="sc"><thead><tr><th class="nm">Player</th>';
       for (var i = 1; i <= 6; i++)out += '<th style="min-width:34px">R' + i + '</th>';
@@ -1885,9 +1841,9 @@
     function nn(v) { return v === 9999 ? "—" : v }
 
     /* leaderboard canvas — the mid-tournament background (LB_BG) with live standings drawn on
-       top, in the same sorted order as the .lb rows just below it. Row/column coordinates were
-       measured directly against the 1160x869 source image (assets/leaderboard_optimized.jpg);
-       if that background image is ever swapped for a different layout, re-measure and update
+       top, in the same sorted order standings() produces. Row/column coordinates were measured
+       directly against the 1160x869 source image (assets/leaderboard_optimized.jpg); if that
+       background image is ever swapped for a different layout, re-measure and update
        ROW_Y/NAME_X/POINTS_CX. Font is a placeholder system-sans default — swap the font string
        once real font files/details are supplied. */
     var _lbImg = null;
@@ -1905,7 +1861,7 @@
         ctx.drawImage(img, 0, 0, cv.width, cv.height);
         ctx.textBaseline = "middle";
         ctx.fillStyle = "#011C3B";
-        ctx.font = "700 36px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+        ctx.font = "700 58px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
         standings().arr.forEach(function (x, i) {
           ctx.textAlign = "left";
           ctx.fillText(S.players[x.k].name, NAME_X, ROW_Y[i]);
