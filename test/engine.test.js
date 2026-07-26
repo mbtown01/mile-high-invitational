@@ -263,6 +263,66 @@ ok('every receipt is a data URI', ROUNDS.every(r => RECEIPTS[r.n].startsWith('da
   tripNow(); S.tab = 'stand';
 }
 
+section('Reality check (snark)');
+reset();
+{
+  eq('holesScoredCount is 0 with no scores at all', holesScoredCount(), 0);
+  KEYS.forEach(k => eq('preseason bucket before any points are awarded: ' + k, winBucket(k), 'preseason'));
+  ok('every player gets a snark line, and it is a non-empty string',
+     KEYS.every(k => typeof snarkLine(k) === 'string' && snarkLine(k).length > 0));
+
+  const html = viewStand();
+  ok('Standings shows a "Reality check" card before the tournament is complete', html.includes('Reality check'));
+}
+reset();
+{
+  // A dominates every hole for 5 full rounds, D struggles every hole - by round 5 A's margin
+  // over 2nd (32) exceeds what's left on the table (119 - 104 awarded = 15), so A should be
+  // uncatchable and everyone else mathematically dead
+  for (let r = 1; r <= 5; r++) for (let h = 0; h < 18; h++) {
+    const par = R(r).pars[h];
+    S.scores[r]['A'][h] = Math.max(1, par - 1);
+    S.scores[r]['B'][h] = par;
+    S.scores[r]['C'][h] = par + 1;
+    S.scores[r]['D'][h] = par + 3;
+  }
+  const st = standings();
+  eq('sanity: A leads after 5 dominant rounds', st.arr[0].k, 'A');
+  eq('winBucket: the huge leader reads uncatchable', winBucket('A'), 'uncatchable');
+  ok('winBucket: everyone else reads dead', ['B', 'C', 'D'].every(k => winBucket(k) === 'dead'));
+  ok('capCount counts net-double-or-worse holes, and D (worst scores) has more than A (best)',
+     capCount('D') > capCount('A'));
+
+  const before = snarkLine('A');
+  render(); render(); render();
+  eq('snarkLine is stable across renders when nothing scoring-related changes', snarkLine('A'), before);
+
+  const holesBefore = holesScoredCount();
+  S.scores[6]['A'][0] = R(6).pars[0];
+  ok('holesScoredCount advances by one when a single hole is entered', holesScoredCount() === holesBefore + 1);
+}
+reset();
+{
+  // a dead-even tie for the lead should read as "tied", not "uncatchable"/"sweating"
+  for (let h = 0; h < 9; h++) {
+    const par = R(1).pars[h];
+    S.scores[1]['A'][h] = par; S.scores[1]['B'][h] = par;
+    S.scores[1]['C'][h] = par + 2; S.scores[1]['D'][h] = par + 2;
+  }
+  const st = standings();
+  ok('sanity: A and B are tied for the lead', st.arr[0].pts === st.arr[1].pts);
+  eq('winBucket: a tied leader reads "tied", not uncatchable/sweating', winBucket(st.arr[0].k), 'tied');
+}
+reset();
+{
+  for (let r = 1; r <= 6; r++) for (const k of KEYS) for (let h = 0; h < 18; h++) {
+    S.scores[r][k][h] = R(r).pars[h] + pipsCached(k, R(r))[h];
+  }
+  ok('tournament complete', roundsComplete());
+  ok('Reality check card is hidden once the tournament is complete', !viewStand().includes('Reality check'));
+}
+reset();
+
 section('Champion reveal');
 reset();
 ok('not complete with no scores at all', !roundsComplete());

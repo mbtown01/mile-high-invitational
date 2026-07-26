@@ -1510,6 +1510,85 @@
       return tied[0].k;
     }
     function nmOf(k) { return S.players[k].name }
+
+    /* ---------- "Reality Check" — snarky win-probability commentary ----------
+       FIELD_PTS mirrors the 119 total quoted in Standings' header. winBucket() is deliberately
+       simple points-vs-remaining math, not a full simulation of every possible Nassau/singles
+       outcome — good enough for trash talk, not a mathematician. snarkLine()'s pick is
+       deterministic, seeded off total holes scored so far (not real randomness), so it holds
+       steady between renders of the same state and only changes as new scores actually land. */
+    var FIELD_PTS = 119;
+    function holesScoredCount() {
+      var c = 0;
+      for (var r = 1; r <= 6; r++)for (var i = 0; i < 4; i++)for (var h = 0; h < 18; h++)if (S.scores[r][KEYS[i]][h] !== null) c++;
+      return c;
+    }
+    function capCount(k) {
+      var c = 0;
+      for (var r = 1; r <= 6; r++)for (var h = 0; h < 18; h++)if (isCapped(r, k, h)) c++;
+      return c;
+    }
+    function winBucket(k) {
+      if (!pointsAwarded()) return "preseason";
+      var arr = standings().arr, leaderPts = arr[0].pts;
+      var awarded = arr.reduce(function (s, x) { return s + x.pts }, 0), remaining = FIELD_PTS - awarded;
+      var me = arr.filter(function (x) { return x.k === k })[0];
+      var tiedLeaders = arr.filter(function (x) { return x.pts === leaderPts });
+      if (me.pts === leaderPts && tiedLeaders.length > 1) return "tied";
+      if (me.pts === leaderPts) {
+        var second = arr.filter(function (x) { return x.pts !== leaderPts })[0];
+        var margin = second ? leaderPts - second.pts : leaderPts;
+        return margin > remaining ? "uncatchable" : "sweating";
+      }
+      var gap = leaderPts - me.pts;
+      return gap > remaining ? "dead" : "alive";
+    }
+    var SNARK = {
+      preseason: [
+        function (n) { return n + " — 119 points on the table and you haven't touched a single one. Anything's possible. Yes, even for you." },
+        function (n) { return n + " currently has as many points as the guy watching from the clubhouse bar. Get out there." },
+        function (n) { return "The math hasn't ruined anyone's day yet, " + n + ". Cherish it." },
+        function (n) { return n + " is technically tied for the lead right now. So is everyone else. Enjoy the last moment of dignity." }
+      ],
+      uncatchable: [
+        function (n) { return n + " is mathematically un-catchable. Might as well start the celebration beer now." },
+        function (n) { return "There is no math, no miracle, no divine intervention that stops " + n + " from winning this." },
+        function (n) { return n + "'s lead is bigger than the field has points left to give. Go ahead and gloat — you've earned it, unfortunately." },
+        function (n) { return "Somewhere, " + n + " is smiling in a way that's deeply unearned and completely justified." }
+      ],
+      sweating: [
+        function (n) { return n + "'s on top, but it's paper-thin. One blown Nassau back nine and this whole thing flips." },
+        function (n) { return n + " is leading by a margin best described as “nervous.” Sleep with one eye open." },
+        function (n) { return "Enjoy first place while it lasts, " + n + " — the field still has enough points left to end you." },
+        function (n) { return n + "'s lead would not survive a bad three-putt streak. Or a good one from anyone else." }
+      ],
+      tied: [
+        function (n) { return n + " is tied for the lead, which is a fancy way of saying nobody actually knows what's happening." },
+        function (n) { return n + " shares first place with someone who is, statistically, an enemy now. Choose the next tee shot wisely." },
+        function (n) { return "Tied at the top. Somebody's cart ride home is about to get very quiet, " + n + "." }
+      ],
+      alive: [
+        function (n, s) { return n + " is down " + fmtP(s.gap) + " with plenty still on the table. Not dead. Not comfortable either." },
+        function (n) { return n + " needs a couple of good rounds and a little bit of everyone else's bad luck. Ask nicely." },
+        function (n) { return "Still mathematically alive, " + n + ". That's the nicest thing this app is going to say to you today." },
+        function (n, s) { return n + " has racked up " + s.cap + " net double" + (s.cap === 1 ? "" : "s") + " so far and is STILL alive. Impressive, honestly." }
+      ],
+      dead: [
+        function (n) { return n + ", the math says it's over. No scenario, no miracle, no prayer saves this. You're playing for pride now, and even that's a stretch." },
+        function (n) { return n + " is mathematically eliminated. Congratulations on making it interesting for about four holes." },
+        function (n) { return "It's officially hopeless for " + n + ". Silver lining: nothing left to blow." },
+        function (n, s) { return n + " can stop doing math. " + s.cap + " net double" + (s.cap === 1 ? "" : "s") + " will do that to a scorecard." }
+      ]
+    };
+    function snarkLine(k) {
+      var pool = SNARK[winBucket(k)];
+      var arr = standings().arr, leaderPts = arr[0].pts, me = arr.filter(function (x) { return x.k === k })[0];
+      var awarded = arr.reduce(function (s, x) { return s + x.pts }, 0);
+      var stats = { gap: leaderPts - me.pts, remaining: FIELD_PTS - awarded, cap: capCount(k) };
+      var seed = holesScoredCount() * 4 + KEYS.indexOf(k);
+      return pool[seed % pool.length](S.players[k].name, stats);
+    }
+
     function pairsFor(r) {
       var t1 = r.teams[0], t2 = r.teams[1];
       return { f: [[t1[0], t2[0]], [t1[1], t2[1]]], b: [[t1[0], t2[1]], [t1[1], t2[0]]] };
@@ -1836,6 +1915,14 @@
         out += '<canvas id="lbcanvas" class="lb-canvas" width="1160" height="869"></canvas>';
       } else {
         out += '<img src="' + GROUP + '" alt="" class="group-photo">';
+      }
+
+      if (!roundsComplete()) {
+        out += '<div class="card"><h2>Reality check</h2>';
+        standings().arr.forEach(function (x) {
+          out += '<div class="line"><span class="rv" style="flex:1;padding:0">' + esc(snarkLine(x.k)) + '</span></div>';
+        });
+        out += '</div>';
       }
 
       out += '<div class="card"><h2>Points by round</h2><div class="gridwrap"><table class="sc"><thead><tr><th class="nm">Player</th>';
