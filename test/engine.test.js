@@ -205,6 +205,8 @@ section('Standings order');
   eq('the real leader still sorts first', st.arr[0].k, 'A');
   eq('the 3-way tie for 2nd lists alphabetically by name (Mark, Nate, Noah)',
      st.arr.slice(1).map(x => S.players[x.k].name), ['Mark', 'Nate', 'Noah']);
+  eq('rankLabels: solo leader plus a 3-way tie for 2nd skips straight to "5"',
+     rankLabels(st.arr), ['1', 'T2', 'T2', 'T2']);
 }
 reset();
 {
@@ -212,6 +214,22 @@ reset();
   const st = standings();
   eq('all tied at zero lists alphabetically by name', st.arr.map(x => S.players[x.k].name),
      ['Mark', 'Mike', 'Nate', 'Noah']);
+  eq('rankLabels: an unbroken 4-way tie is T1 all the way down', rankLabels(st.arr), ['T1', 'T1', 'T1', 'T1']);
+}
+
+section('rankLabels');
+{
+  const mk = pts => pts.map((p, i) => ({ k: KEYS[i], pts: p }));
+  eq('no ties: plain sequential positions',
+     rankLabels(mk([40, 30, 20, 10])), ['1', '2', '3', '4']);
+  eq('tie at the top skips the next position to 3',
+     rankLabels(mk([30, 30, 20, 10])), ['T1', 'T1', '3', '4']);
+  eq('tie in the middle does not disturb 1st or last',
+     rankLabels(mk([40, 25, 25, 10])), ['1', 'T2', 'T2', '4']);
+  eq('tie at the bottom',
+     rankLabels(mk([40, 30, 15, 15])), ['1', '2', 'T3', 'T3']);
+  eq('two separate ties in the same board',
+     rankLabels(mk([30, 30, 10, 10])), ['T1', 'T1', 'T3', 'T3']);
 }
 
 section('Player face images');
@@ -422,7 +440,9 @@ section('tripAutoIdx / fmtCountdown / directions link');
 
   eq('fmtCountdown: just under a minute', fmtCountdown(45 * 1000), '0m');
   eq('fmtCountdown: a few hours', fmtCountdown(2 * 3600000 + 15 * 60000), '2h 15m');
-  eq('fmtCountdown: multi-day', fmtCountdown(3 * 86400000 + 4 * 3600000), '3d 4h');
+  eq('fmtCountdown: multi-day, default omits minutes', fmtCountdown(3 * 86400000 + 4 * 3600000 + 22 * 60000), '3d 4h');
+  eq('fmtCountdown: multi-day with showMin includes minutes', fmtCountdown(3 * 86400000 + 4 * 3600000 + 22 * 60000, true), '3d 4h 22m');
+  eq('fmtCountdown: showMin has no effect once under a day', fmtCountdown(2 * 3600000 + 15 * 60000, true), '2h 15m');
   eq('fmtCountdown: past the deadline reads Now', fmtCountdown(-1000), 'Now');
 
   const addr = SCHEDULE.find(e => e.address && e.address.includes('&')) ||
@@ -430,6 +450,94 @@ section('tripAutoIdx / fmtCountdown / directions link');
   const encoded = encodeURIComponent(addr.address);
   ok('directions URL encodes the address without throwing',
      ('https://maps.apple.com/?daddr=' + encoded).startsWith('https://maps.apple.com/?daddr='));
+}
+
+section('Trip card: countdown wording and row ordering');
+{
+  S.tab = 'trip';
+
+  // index 1 = round 1 tee time (has ev.time and an address, so all three rows are present)
+  tripGo(1);
+  const teeHtml = viewTrip();
+  ok('tee event says "Event starts in", not "Tee time in"', teeHtml.includes('Event starts in'));
+  ok('the old "Tee time in" wording is gone', !teeHtml.includes('Tee time in'));
+  ok('the old "Boarding in" wording is gone', !teeHtml.includes('Boarding in'));
+  ok('venue/kind line comes first, before Directions', teeHtml.indexOf('rb-tag') < teeHtml.indexOf('Directions'));
+  ok('Directions comes second, before the countdown', teeHtml.indexOf('Directions') < teeHtml.indexOf('Event starts in'));
+
+  // index 10 = departure flight - has a DEN address now, so it should get a Directions row too,
+  // in the same rb-tag -> Directions -> countdown order as any other stop with an address
+  tripGo(SCHEDULE.length - 1);
+  const depHtml = viewTrip();
+  ok('departure also says "Event starts in"', depHtml.includes('Event starts in'));
+  ok('departure now has a Directions row back to the airport', depHtml.includes('Directions'));
+  ok('departure Directions row still comes before its countdown',
+     depHtml.indexOf('Directions') < depHtml.indexOf('Event starts in'));
+  ok('departure venue/kind line still comes before its countdown',
+     depHtml.indexOf('rb-tag') < depHtml.indexOf('Event starts in'));
+
+  // arrival has no address on file (you land there, you don't drive to it) - confirms the
+  // countdown still lands correctly with the Directions row absent
+  const arrivalIdx = SCHEDULE.findIndex(e => e.kind === 'arrival');
+  tripGo(arrivalIdx);
+  const arrHtml = viewTrip();
+  ok('arrival has no Directions row (no address on file)', !arrHtml.includes('Directions'));
+  ok('arrival still shows a countdown after the venue/kind line',
+     arrHtml.indexOf('rb-tag') < arrHtml.indexOf('Event starts in'));
+
+  // a hotel stop has no ev.time by design, so no countdown line at all
+  const hotelIdx = SCHEDULE.findIndex(e => e.kind === 'hotel');
+  tripGo(hotelIdx);
+  const hotelHtml = viewTrip();
+  ok('a hotel stop (no ev.time) shows no countdown line', !hotelHtml.includes('Event starts in'));
+
+  tripNow(); S.tab = 'stand';
+}
+
+section('Trip card: tee times show minutes even when multi-day out');
+{
+  S.tab = 'trip';
+  const realNow = Date.now;
+  try {
+    // 3 days 4h 22m before round 1's tee time - a multi-day countdown, the case the plain
+    // fmtCountdown(ms) call used to collapse down to "3d 4h" with no minutes
+    const teeIdx = SCHEDULE.findIndex(e => e.kind === 'tee');
+    const teeAt = evMillis(SCHEDULE[teeIdx]);
+    Date.now = () => teeAt - (3 * 86400000 + 4 * 3600000 + 22 * 60000);
+    tripGo(teeIdx);
+    ok('a multi-day-out tee time includes minutes in its countdown', /\d+d \d+h \d+m/.test(viewTrip()));
+
+    // same multi-day distance, but for the departure flight (not a tee event) - minutes should
+    // stay hidden, matching every other non-tee kind
+    const depIdx = SCHEDULE.length - 1;
+    const depAt = evMillis(SCHEDULE[depIdx]);
+    Date.now = () => depAt - (3 * 86400000 + 4 * 3600000 + 22 * 60000);
+    tripGo(depIdx);
+    const depHtml = viewTrip();
+    ok('a multi-day-out departure still shows a days/hours countdown', /\d+d \d+h/.test(depHtml));
+    ok('a multi-day-out departure omits minutes in its countdown', !/\d+d \d+h \d+m/.test(depHtml));
+  } finally {
+    Date.now = realNow;
+    tripNow(); S.tab = 'stand';
+  }
+}
+
+section('Trip itinerary table: short weekday, no calendar date');
+{
+  // isolate the itinerary table itself - the card above it legitimately still shows the full
+  // "Sat, Aug 1" / "Tue, after round" style string for whichever stop is currently selected
+  const full = viewTrip();
+  const itin = full.slice(full.indexOf('Full itinerary'));
+
+  const weekdays = ['Sat', 'Sun', 'Mon', 'Tue'];
+  ok('every SCHEDULE day starts with a recognized weekday abbreviation',
+     SCHEDULE.every(e => weekdays.includes(e.day.slice(0, 3))));
+  ok('no entry\'s full weekday+date/qualifier string appears in the itinerary table',
+     SCHEDULE.every(e => !itin.includes(esc(e.day))));
+  ok('every short weekday abbreviation used by SCHEDULE appears in the itinerary table',
+     [...new Set(SCHEDULE.map(e => e.day.slice(0, 3)))].every(w => itin.includes(w)));
+  ok('the itinerary date column is widened past the default 68px .rk flex-basis',
+     /class="rk" style="flex-basis:84px/.test(itin));
 }
 
 // ---------------------------------------------------------------- editor/viewer sync

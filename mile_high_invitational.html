@@ -1068,7 +1068,7 @@
       },
       {
         date: "2026-08-01", day: "Sat night", time: null, sortTime: "23:59", kind: "hotel", round: null, confirm: null,
-        venue: "Holiday Inn Express & Suites Denver South - Castle Rock", address: "610 Genoa Way, Castle Rock, CO 80109", url: null,
+        venue: "Holiday Inn Express - Castle Rock", address: "610 Genoa Way, Castle Rock, CO 80109", url: null,
         drive: { from: "Bear Dance", mins: [20, 25], note: null },
         notes: "Good location for the first night and very convenient for Sunday morning at Plum Creek."
       },
@@ -1116,7 +1116,7 @@
       },
       {
         date: "2026-08-04", day: "Tue, after round", time: "18:00", sortTime: null, kind: "departure", round: null, confirm: null,
-        venue: "Denver International Airport", address: null, url: null,
+        venue: "Denver International Airport", address: "8500 Peña Blvd, Denver, CO 80249", url: null,
         drive: { from: "Colorado National", mins: [35, 50], note: "Likely faster via toll route." },
         notes: "Assume finish around 1:30–2:00 pm. Flight departs 6:00 pm, so there's a comfortable buffer for lunch and the drive to DEN."
       }
@@ -1163,11 +1163,11 @@
     function tripIdxNow() {
       return (tripSel !== null) ? Math.max(0, Math.min(SCHEDULE.length - 1, tripSel)) : tripAutoIdx();
     }
-    function fmtCountdown(ms) {
+    function fmtCountdown(ms, showMin) {
       if (ms <= 0) return "Now";
       var m = Math.floor(ms / 60000), d = Math.floor(m / 1440); m -= d * 1440;
       var h = Math.floor(m / 60); m -= h * 60;
-      if (d > 0) return d + "d " + h + "h";
+      if (d > 0) return d + "d " + h + "h" + (showMin ? " " + m + "m" : "");
       if (h > 0) return h + "h " + m + "m";
       return m + "m";
     }
@@ -1463,6 +1463,19 @@
       });
       return { arr: arr, per: tt.per };
     }
+    /* standard competition ranking ("1224") over a standings().arr-shaped, pts-descending array:
+       ties share a label with a "T" prefix and the next distinct score skips ahead by the tie
+       count (e.g. two tied for 1st -> "T1","T1","3","4"). Ties compare on the same rounded value
+       fmtP() displays, so the label always agrees with what's drawn next to it. */
+    function rankLabels(arr) {
+      var labels = [];
+      for (var i = 0; i < arr.length; i++) {
+        labels.push(i > 0 && fmtP(arr[i].pts) === fmtP(arr[i - 1].pts) ? labels[i - 1] : String(i + 1));
+      }
+      var counts = {};
+      labels.forEach(function (l) { counts[l] = (counts[l] || 0) + 1 });
+      return labels.map(function (l) { return counts[l] > 1 ? "T" + l : l });
+    }
     function roundsComplete() {
       for (var n = 1; n <= 6; n++)if (!computeRound(n).complete) return false;
       return true;
@@ -1588,21 +1601,21 @@
 
       out += '<div class="sec"><div class="card">';
       out += '<div class="line"><span class="rb-tag">' + kindLabel + '</span><span class="muted">' + esc(ev.venue) + '</span></div>';
-      if (ev.confirm) out += '<div class="line"><span class="muted">Confirmation #</span><span class="num">' + esc(ev.confirm) + '</span></div>';
       if (ev.address) {
         out += '<div class="line"><span class="muted">' + esc(ev.address) + '</span>' +
           '<a class="btn" style="width:auto;margin:0;padding:9px 14px" href="https://maps.apple.com/?daddr=' + encodeURIComponent(ev.address) + '">Directions</a></div>';
       }
+      if (ev.time) {
+        var ms = evMillis(ev) - Date.now(), soon = (ms > 0 && ms < 90 * 60000);
+        out += '<div class="line"><span class="muted">Event starts in</span>' +
+          '<span class="num" style="font-size:21px;font-weight:700;' + (soon ? "color:var(--gold)" : "") + '">' + fmtCountdown(ms, ev.kind === "tee") + '</span></div>';
+      } else if (ev.kind === "departure") {
+        out += '<div class="line"><span class="muted">Flight time</span><span class="muted">TBD</span></div>';
+      }
+      if (ev.confirm) out += '<div class="line"><span class="muted">Confirmation #</span><span class="num">' + esc(ev.confirm) + '</span></div>';
       if (ev.drive) {
         out += '<div class="line"><span class="muted">Drive from ' + esc(ev.drive.from) + '</span><span class="num">~' + ev.drive.mins[0] + '–' + ev.drive.mins[1] + ' min</span></div>';
         if (ev.drive.note) out += '<div class="line"><span class="muted">' + esc(ev.drive.note) + '</span></div>';
-      }
-      if (ev.time) {
-        var ms = evMillis(ev) - Date.now(), soon = (ms > 0 && ms < 90 * 60000);
-        out += '<div class="line"><span class="muted">' + (ev.kind === "departure" ? "Boarding" : "Tee time") + ' in</span>' +
-          '<span class="num" style="font-size:21px;font-weight:700;' + (soon ? "color:var(--gold)" : "") + '">' + fmtCountdown(ms) + '</span></div>';
-      } else if (ev.kind === "departure") {
-        out += '<div class="line"><span class="muted">Flight time</span><span class="muted">TBD</span></div>';
       }
       if (ev.notes) out += '<div class="line"><span class="rv" style="flex:1;padding:0">' + esc(ev.notes) + '</span></div>';
       out += '</div></div>';
@@ -1611,7 +1624,7 @@
       SCHEDULE.forEach(function (e, i) {
         var t = e.round ? ("R" + e.round + " " + ROUNDS[e.round - 1].course) : e.venue;
         out += '<div class="rl" style="' + (i === idx ? "background:var(--paper)" : "") + '" onclick="tripGo(' + i + ')">' +
-          '<div class="rk">' + esc(e.day) + (e.time ? "<br>" + fmtClock(e.time) : "") + '</div>' +
+          '<div class="rk" style="flex-basis:84px;white-space:nowrap">' + esc(e.day.slice(0, 3)) + (e.time ? "<br>" + fmtClock(e.time) : "") + '</div>' +
           '<div class="rv">' + esc(t) + '</div></div>';
       });
       out += '</div></div>';
@@ -1855,14 +1868,23 @@
       if (typeof window === "undefined") return;
       var cv = $("lbcanvas"); if (!cv || !cv.getContext) return;
       var ctx = cv.getContext("2d"), img = lbImg();
-      var ROW_Y = [498.8, 582.5, 666.2, 749.9], NAME_X = 248, POINTS_CX = 997.1;
+      var ROW_Y = [498.8, 582.5, 666.2, 749.9], ROW_HALF = 38, NAME_X = 248, POINTS_CX = 997.1;
+      var POS_CX = 129, POS_X0 = 44, POS_X1 = 214, POS_BG = "#F0ECE3", INK = "#011C3B";
       function paint() {
         ctx.clearRect(0, 0, cv.width, cv.height);
         ctx.drawImage(img, 0, 0, cv.width, cv.height);
         ctx.textBaseline = "middle";
-        ctx.fillStyle = "#011C3B";
         ctx.font = "700 58px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-        standings().arr.forEach(function (x, i) {
+        var arr = standings().arr, labels = rankLabels(arr);
+        arr.forEach(function (x, i) {
+          /* the image ships with plain 1/2/3/4 baked in, which can't show ties (T1, T2, ...) —
+             paint over that digit with the row's own background color, then draw our own label
+             in the same font as the name/points so a tie can render as "T1" etc. */
+          ctx.fillStyle = POS_BG;
+          ctx.fillRect(POS_X0, ROW_Y[i] - ROW_HALF, POS_X1 - POS_X0, ROW_HALF * 2);
+          ctx.fillStyle = INK;
+          ctx.textAlign = "center";
+          ctx.fillText(labels[i], POS_CX, ROW_Y[i]);
           ctx.textAlign = "left";
           ctx.fillText(S.players[x.k].name, NAME_X, ROW_Y[i]);
           ctx.textAlign = "center";
