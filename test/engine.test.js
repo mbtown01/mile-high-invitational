@@ -236,6 +236,33 @@ section('Player face images');
 ok('every player key has a face image', KEYS.every(k => typeof FACES[k] === 'string'));
 ok('every face image is a data URI', KEYS.every(k => FACES[k].startsWith('data:image/')));
 
+section('Round confirmation receipts');
+ok('every round 1-6 has a receipt image', ROUNDS.every(r => typeof RECEIPTS[r.n] === 'string'));
+ok('every receipt is a data URI', ROUNDS.every(r => RECEIPTS[r.n].startsWith('data:image/')));
+{
+  S.tab = 'trip';
+  ROUNDS.forEach(r => {
+    const idx = SCHEDULE.findIndex(e => e.round === r.n);
+    tripGo(idx);
+    const html = viewTrip();
+    ok('R' + r.n + ' (' + r.course + ') shows the receipt image directly on the page',
+       html.includes('<img src="' + RECEIPTS[r.n] + '"'));
+    ok('R' + r.n + ' has no clickable receipt link (the data: link never worked reliably)',
+       !html.includes('href="' + RECEIPTS[r.n] + '"'));
+    ok('R' + r.n + ' receipt image comes after the main stop card, before Full itinerary',
+       html.indexOf('Confirmation #') < html.indexOf(RECEIPTS[r.n]) &&
+       html.indexOf(RECEIPTS[r.n]) < html.indexOf('Full itinerary'));
+  });
+
+  // non-tee stops (arrival/hotel/departure) have no ev.round, so no receipt image at all
+  const hotelIdx = SCHEDULE.findIndex(e => e.kind === 'hotel');
+  tripGo(hotelIdx);
+  ok('a non-tee stop shows no receipt image', !ROUNDS.some(r => viewTrip().includes(RECEIPTS[r.n])));
+
+  ok('the old standalone "Round confirmations" table is gone', !viewTrip().includes('Round confirmations'));
+  tripNow(); S.tab = 'stand';
+}
+
 section('Champion reveal');
 reset();
 ok('not complete with no scores at all', !roundsComplete());
