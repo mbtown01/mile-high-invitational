@@ -267,9 +267,12 @@ section('Reality check (snark)');
 reset();
 {
   eq('holesScoredCount is 0 with no scores at all', holesScoredCount(), 0);
+  eq('roundsLeftCount is 6 with no scores at all', roundsLeftCount(), 6);
   KEYS.forEach(k => eq('preseason bucket before any points are awarded: ' + k, winBucket(k), 'preseason'));
   ok('every player gets a snark line, and it is a non-empty string',
      KEYS.every(k => typeof snarkLine(k) === 'string' && snarkLine(k).length > 0));
+  ok('every bucket has a decent-sized pool of lines to draw from (at least 6, for real variety)',
+     Object.keys(SNARK).every(bucket => SNARK[bucket].length >= 6));
 
   const html = viewStand();
   ok('Standings shows a "Reality check" card before the tournament is complete', html.includes('Reality check'));
@@ -292,6 +295,7 @@ reset();
   ok('winBucket: everyone else reads dead', ['B', 'C', 'D'].every(k => winBucket(k) === 'dead'));
   ok('capCount counts net-double-or-worse holes, and D (worst scores) has more than A (best)',
      capCount('D') > capCount('A'));
+  eq('roundsLeftCount is 1 with 5 of 6 rounds complete', roundsLeftCount(), 1);
 
   const before = snarkLine('A');
   render(); render(); render();

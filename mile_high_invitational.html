@@ -1528,6 +1528,11 @@
       for (var r = 1; r <= 6; r++)for (var h = 0; h < 18; h++)if (isCapped(r, k, h)) c++;
       return c;
     }
+    function roundsLeftCount() {
+      var c = 0;
+      for (var r = 1; r <= 6; r++)if (!computeRound(r).complete) c++;
+      return c;
+    }
     function winBucket(k) {
       if (!pointsAwarded()) return "preseason";
       var arr = standings().arr, leaderPts = arr[0].pts;
@@ -1548,43 +1553,72 @@
         function (n) { return n + " — 119 points on the table and you haven't touched a single one. Anything's possible. Yes, even for you." },
         function (n) { return n + " currently has as many points as the guy watching from the clubhouse bar. Get out there." },
         function (n) { return "The math hasn't ruined anyone's day yet, " + n + ". Cherish it." },
-        function (n) { return n + " is technically tied for the lead right now. So is everyone else. Enjoy the last moment of dignity." }
+        function (n) { return n + " is technically tied for the lead right now. So is everyone else. Enjoy the last moment of dignity." },
+        function (n) { return "Nobody's hit a shot and " + n + " is already the most dangerous kind of golfer: fully undefeated." },
+        function (n) { return n + " has a perfect record so far. Zero rounds, zero disasters. Don't jinx it." },
+        function (n) { return "Right now " + n + " is tied for 1st with three other guys who also can't break 90. Humbling, when you think about it." },
+        function (n) { return "This is the healthiest " + n + "'s ego will be all week. Enjoy it while the scorecard's still blank." },
+        function (n) { return n + " hasn't hit a shank, a shot, or a stroke of luck yet. Untapped potential in every direction, including the trees." }
       ],
       uncatchable: [
         function (n) { return n + " is mathematically un-catchable. Might as well start the celebration beer now." },
         function (n) { return "There is no math, no miracle, no divine intervention that stops " + n + " from winning this." },
         function (n) { return n + "'s lead is bigger than the field has points left to give. Go ahead and gloat — you've earned it, unfortunately." },
-        function (n) { return "Somewhere, " + n + " is smiling in a way that's deeply unearned and completely justified." }
+        function (n) { return "Somewhere, " + n + " is smiling in a way that's deeply unearned and completely justified." },
+        function (n) { return n + " has clinched it. Everyone else is now just playing a different, sadder game called \"not last.\"" },
+        function (n) { return "You could stake " + n + " to a blindfold and a putter made of spaghetti and this is still over." },
+        function (n) { return n + " won this thing on a spreadsheet. Nobody's ever going to let you forget that part." },
+        function (n) { return "Congratulations to " + n + ", official winner of a tournament that technically still has holes left to play." },
+        function (n) { return n + " could pick up, walk to the clubhouse, and start drinking right now and still win. Genuinely consider it." }
       ],
       sweating: [
         function (n) { return n + "'s on top, but it's paper-thin. One blown Nassau back nine and this whole thing flips." },
         function (n) { return n + " is leading by a margin best described as “nervous.” Sleep with one eye open." },
         function (n) { return "Enjoy first place while it lasts, " + n + " — the field still has enough points left to end you." },
-        function (n) { return n + "'s lead would not survive a bad three-putt streak. Or a good one from anyone else." }
+        function (n) { return n + "'s lead would not survive a bad three-putt streak. Or a good one from anyone else." },
+        function (n) { return n + " is up top and visibly sweating through the polo. As you should be." },
+        function (n) { return "First place, for now. " + n + "'s grip on this lead is somewhere between a wet bar of soap and a greased doorknob." },
+        function (n) { return n + " is leading a tournament that is one bad tee shot from being someone else's story entirely." },
+        function (n) { return "Enjoy the view from the top, " + n + ". It's temporary housing, not a permanent address." },
+        function (n) { return n + " is winning right now, which is the most dangerous position in golf: the one with everything left to lose." }
       ],
       tied: [
         function (n) { return n + " is tied for the lead, which is a fancy way of saying nobody actually knows what's happening." },
         function (n) { return n + " shares first place with someone who is, statistically, an enemy now. Choose the next tee shot wisely." },
-        function (n) { return "Tied at the top. Somebody's cart ride home is about to get very quiet, " + n + "." }
+        function (n) { return "Tied at the top. Somebody's cart ride home is about to get very quiet, " + n + "." },
+        function (n) { return n + " is deadlocked for 1st. Friendship's officially on pause until this resolves." },
+        function (n) { return "Nobody's actually winning right now, including " + n + ". This is just a very expensive stalemate." },
+        function (n) { return n + " is tied for the lead and pretending that's fine. It is not fine." },
+        function (n) { return "Enjoy the tie, " + n + " — it's the closest thing to peace this group is going to get today." }
       ],
       alive: [
         function (n, s) { return n + " is down " + fmtP(s.gap) + " with plenty still on the table. Not dead. Not comfortable either." },
         function (n) { return n + " needs a couple of good rounds and a little bit of everyone else's bad luck. Ask nicely." },
         function (n) { return "Still mathematically alive, " + n + ". That's the nicest thing this app is going to say to you today." },
-        function (n, s) { return n + " has racked up " + s.cap + " net double" + (s.cap === 1 ? "" : "s") + " so far and is STILL alive. Impressive, honestly." }
+        function (n, s) { return n + " has racked up " + s.cap + " net double" + (s.cap === 1 ? "" : "s") + " so far and is STILL alive. Impressive, honestly." },
+        function (n, s) { return n + " is down " + fmtP(s.gap) + " with " + s.roundsLeft + " round" + (s.roundsLeft === 1 ? "" : "s") + " left to fix it. Tight, but not funeral tight." },
+        function (n) { return "There's a version of this trip where " + n + " wins. It's not the likely one, but it exists." },
+        function (n) { return n + " is close enough to matter and far enough to be nervous about it. Welcome to the worst part of golf." },
+        function (n) { return "Somebody has to make this interesting, and right now that's " + n + "'s job." },
+        function (n, s) { return n + " needs the leader to fall apart and " + s.roundsLeft + " round" + (s.roundsLeft === 1 ? "" : "s") + " is not a lot of time to wait around hoping for it." }
       ],
       dead: [
         function (n) { return n + ", the math says it's over. No scenario, no miracle, no prayer saves this. You're playing for pride now, and even that's a stretch." },
         function (n) { return n + " is mathematically eliminated. Congratulations on making it interesting for about four holes." },
         function (n) { return "It's officially hopeless for " + n + ". Silver lining: nothing left to blow." },
-        function (n, s) { return n + " can stop doing math. " + s.cap + " net double" + (s.cap === 1 ? "" : "s") + " will do that to a scorecard." }
+        function (n, s) { return n + " can stop doing math. " + s.cap + " net double" + (s.cap === 1 ? "" : "s") + " will do that to a scorecard." },
+        function (n) { return n + " is out. Not \"technically still alive\" out — actually, mathematically, for-real, put-the-putter-down out." },
+        function (n) { return "The only thing " + n + " is winning today is the drive home to think about it." },
+        function (n, s) { return n + " is down " + fmtP(s.gap) + " with nowhere near enough points left on the table to matter. Just play for the beers now." },
+        function (n) { return n + " has been mathematically eliminated. On behalf of everyone else: thanks for participating." },
+        function (n, s) { return n + "'s " + s.cap + " net double" + (s.cap === 1 ? "" : "s") + " did more damage to this trip than anyone's willing to say out loud. This app just said it." }
       ]
     };
     function snarkLine(k) {
       var pool = SNARK[winBucket(k)];
       var arr = standings().arr, leaderPts = arr[0].pts, me = arr.filter(function (x) { return x.k === k })[0];
       var awarded = arr.reduce(function (s, x) { return s + x.pts }, 0);
-      var stats = { gap: leaderPts - me.pts, remaining: FIELD_PTS - awarded, cap: capCount(k) };
+      var stats = { gap: leaderPts - me.pts, remaining: FIELD_PTS - awarded, cap: capCount(k), roundsLeft: roundsLeftCount() };
       var seed = holesScoredCount() * 4 + KEYS.indexOf(k);
       return pool[seed % pool.length](S.players[k].name, stats);
     }

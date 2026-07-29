@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node test/engine.test.js*)",
+      "Bash(node /Users/mbtowns/projects/mile-high-invitational/test/engine.test.js*)",
+      "Bash(open /Users/mbtowns/projects/mile-high-invitational/mile_high_invitational.html)"
+    ]
+  }
+}
