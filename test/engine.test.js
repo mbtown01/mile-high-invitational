@@ -263,6 +263,85 @@ ok('every receipt is a data URI', ROUNDS.every(r => RECEIPTS[r.n].startsWith('da
   tripNow(); S.tab = 'stand';
 }
 
+section('Reality check (snark)');
+reset();
+{
+  eq('holesScoredCount is 0 with no scores at all', holesScoredCount(), 0);
+  eq('roundsLeftCount is 6 with no scores at all', roundsLeftCount(), 6);
+  KEYS.forEach(k => eq('preseason bucket before any points are awarded: ' + k, winBucket(k), 'preseason'));
+  ok('every player gets a snark line, and it is a non-empty string',
+     KEYS.every(k => typeof snarkLine(k) === 'string' && snarkLine(k).length > 0));
+  ok('every bucket has a decent-sized pool of lines to draw from (at least 6, for real variety)',
+     Object.keys(SNARK).every(bucket => SNARK[bucket].length >= 6));
+  ok('the spicy (R-rated) pool covers the same buckets with the same minimum variety',
+     Object.keys(SNARK).every(bucket => SNARK_R[bucket] && SNARK_R[bucket].length >= 6));
+
+  ok('spicy mode off by default', S.spicy === false);
+  const mildLines = KEYS.map(snarkLine);
+  S.spicy = true;
+  const spicyLines = KEYS.map(snarkLine);
+  ok('toggling spicy mode changes the commentary actually shown',
+     mildLines.some((l, i) => l !== spicyLines[i]));
+  S.spicy = false;
+
+  toggleSpicy();
+  ok('toggleSpicy flips S.spicy on for the editor', S.spicy === true);
+  toggleSpicy();
+  ok('toggleSpicy flips S.spicy back off', S.spicy === false);
+
+  const html = viewStand();
+  ok('Standings shows a "Reality check" card before the tournament is complete', html.includes('Reality check'));
+}
+reset();
+{
+  // A dominates every hole for 5 full rounds, D struggles every hole - by round 5 A's margin
+  // over 2nd (32) exceeds what's left on the table (119 - 104 awarded = 15), so A should be
+  // uncatchable and everyone else mathematically dead
+  for (let r = 1; r <= 5; r++) for (let h = 0; h < 18; h++) {
+    const par = R(r).pars[h];
+    S.scores[r]['A'][h] = Math.max(1, par - 1);
+    S.scores[r]['B'][h] = par;
+    S.scores[r]['C'][h] = par + 1;
+    S.scores[r]['D'][h] = par + 3;
+  }
+  const st = standings();
+  eq('sanity: A leads after 5 dominant rounds', st.arr[0].k, 'A');
+  eq('winBucket: the huge leader reads uncatchable', winBucket('A'), 'uncatchable');
+  ok('winBucket: everyone else reads dead', ['B', 'C', 'D'].every(k => winBucket(k) === 'dead'));
+  ok('capCount counts net-double-or-worse holes, and D (worst scores) has more than A (best)',
+     capCount('D') > capCount('A'));
+  eq('roundsLeftCount is 1 with 5 of 6 rounds complete', roundsLeftCount(), 1);
+
+  const before = snarkLine('A');
+  render(); render(); render();
+  eq('snarkLine is stable across renders when nothing scoring-related changes', snarkLine('A'), before);
+
+  const holesBefore = holesScoredCount();
+  S.scores[6]['A'][0] = R(6).pars[0];
+  ok('holesScoredCount advances by one when a single hole is entered', holesScoredCount() === holesBefore + 1);
+}
+reset();
+{
+  // a dead-even tie for the lead should read as "tied", not "uncatchable"/"sweating"
+  for (let h = 0; h < 9; h++) {
+    const par = R(1).pars[h];
+    S.scores[1]['A'][h] = par; S.scores[1]['B'][h] = par;
+    S.scores[1]['C'][h] = par + 2; S.scores[1]['D'][h] = par + 2;
+  }
+  const st = standings();
+  ok('sanity: A and B are tied for the lead', st.arr[0].pts === st.arr[1].pts);
+  eq('winBucket: a tied leader reads "tied", not uncatchable/sweating', winBucket(st.arr[0].k), 'tied');
+}
+reset();
+{
+  for (let r = 1; r <= 6; r++) for (const k of KEYS) for (let h = 0; h < 18; h++) {
+    S.scores[r][k][h] = R(r).pars[h] + pipsCached(k, R(r))[h];
+  }
+  ok('tournament complete', roundsComplete());
+  ok('Reality check card is hidden once the tournament is complete', !viewStand().includes('Reality check'));
+}
+reset();
+
 section('Champion reveal');
 reset();
 ok('not complete with no scores at all', !roundsComplete());
@@ -397,10 +476,29 @@ S.players.C.index = 10.4; S.locked = true; S.tees[3] = 0; S.tees[6] = 2; _rc = {
   ok('garbage is rejected', decode('hello world') === null);
   ok('truncated codes are rejected', decode('MHI2|a|1|L|111111|short') === null);
 
-  const legacy = 'MHI1|' + code.split('|').slice(1, 4).join('|') + '|' + code.split('|')[5];
+  const parts = code.split('|');
+  const legacy = 'MHI1|' + parts.slice(1, 4).join('|') + '|' + parts[6];
   const lg = decode(legacy);
   ok('legacy MHI1 codes still load', !!lg);
-  if (lg) eq('legacy codes fall back to default tees', lg.tees, dfltTees());
+  if (lg) {
+    eq('legacy codes fall back to default tees', lg.tees, dfltTees());
+    eq('legacy codes fall back to non-spicy', lg.spicy, false);
+  }
+
+  const legacy2 = 'MHI2|' + parts.slice(1, 5).join('|') + '|' + parts[6];
+  const lg2 = decode(legacy2);
+  ok('legacy MHI2 codes still load', !!lg2);
+  if (lg2) {
+    eq('legacy MHI2 codes keep their tee selections', lg2.tees, S.tees);
+    eq('legacy MHI2 codes fall back to non-spicy', lg2.spicy, false);
+  }
+
+  S.spicy = true; _rc = {}; _pc = {};
+  const spicyCode = encode(S);
+  ok('spicy flag is carried in the code', spicyCode.split('|')[5] === 'S');
+  const spicyBack = decode(spicyCode);
+  eq('spicy flag survives the round trip', spicyBack.spicy, true);
+  S.spicy = false; _rc = {}; _pc = {};
 }
 
 section('Storage fallback');
@@ -614,7 +712,12 @@ try {
   ok('viewer does not see the restore section', !/Restore from a code/.test(viewerHtml));
   ok('viewer does not see the erase-scores button', !/Erase all scores/.test(viewerHtml));
   ok('viewer does not see the lock/unlock button', !/Lock handicaps for the trip/.test(viewerHtml));
+  ok('viewer does not see the spicy-mode toggle', !/Spicy mode/.test(viewerHtml));
   ok('viewer still sees the appearance/dark-mode card', /Appearance/.test(viewerHtml) && /Dark mode/.test(viewerHtml));
+
+  const spicyBefore = S.spicy;
+  toggleSpicy();
+  eq('toggleSpicy is a no-op for a viewer', S.spicy, spicyBefore);
 } finally {
   EDITOR = true;
   S.tab = 'stand';
