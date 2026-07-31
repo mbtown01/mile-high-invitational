@@ -69,3 +69,68 @@ Mike 18, Nate 18, Mark 8.
 ```
 MHI2|Mike~Mark~Noah~Nate|18.7~4.9~10.3~14.2|U|111111|535445374544554536424444344544555446544555455442554425445464464543445436443464454552456435534355364463535534435444455444444444524554345463346424443543453535354636563554553424243544552454343444445525464445544335334434........................................................................................................................................................................................................................
 ```
+
+## Reality check buckets
+
+Six codes, one per `winBucket()` outcome (`preseason`/`tied`/`sweating`/`alive`/`uncatchable`/`dead`)
+— for previewing the Standings tab's "Reality check" card in each state. Each was built by
+scripting the actual `encode()`/`decode()` functions (never hand-typed) and every code below
+round-tripped cleanly through `decode(encode(s))` before being pasted in here.
+
+Since `snarkLine()`'s pick is seeded off total holes scored, the exact line shown for a given
+player/bucket combination is fixed by the code — reloading the same code always shows the same
+line, and only re-scoring a hole changes it. The "dead" code deliberately gives Nate two capped
+(net-double-or-worse) holes, so its line is the cap-referencing one — worth checking specifically,
+since a bug fixed this session made "0 net doubles, impressive" show up nonsensically when a
+player had zero caps; the other alive/dead codes below have 0 caps and should never show a line
+that mentions net doubles.
+
+**preseason** — nothing scored yet, all four players preseason:
+```
+MHI2|Mike~Mark~Noah~Nate|18.7~4.9~10.3~14.2|U|111111|................................................................................................................................................................................................................................................................................................................................................................................................................................................
+```
+
+**tied** — round 1 complete as a full 4-way net-par tie, all four players tied for the lead:
+```
+MHI2|Mike~Mark~Noah~Nate|18.7~4.9~10.3~14.2|U|111111|535565465553655536434454355443544435534464365453545436534564465453645536........................................................................................................................................................................................................................................................................................................................................................................
+```
+
+**sweating** — round 2 only, Mike alone in front with 5 rounds still to play:
+```
+MHI2|Mike~Mark~Noah~Nate|18.7~4.9~10.3~14.2|U|111111|........................................................................434454354453445434435455354453445534535465355463455535545565355464555535................................................................................................................................................................................................................................................................................................
+```
+
+**alive** — rounds 1-2 done, Mike leads modestly (also shows "sweating"), everyone else alive with
+4 rounds left:
+```
+MHI2|Mike~Mark~Noah~Nate|18.7~4.9~10.3~14.2|U|111111|535565465553655536434454355443544435534464365453545436534564465453645536434454354453445434435455354453445534535465355463455535545565355464555535................................................................................................................................................................................................................................................................................................
+```
+
+**uncatchable** — Mike sweeps rounds 1-5 outright; only round 6's 15 points are left, nowhere near
+enough for anyone else to catch him (also shows "dead" for the other three):
+```
+MHI2|Mike~Mark~Noah~Nate|18.7~4.9~10.3~14.2|U|111111|424454354442544425323343244332433324534464365453545436534564465453645536434454354453445434435455354453445534535465355463455535545565355464555535453444443435344535463445443535345535453434332424334434564555453535455645543434446435435345643434446435436345643535456436536346653535556536536356435454443454453434436464443454463434436565453464563534425454442454452423........................................................................
+```
+
+**dead** — Noah leads narrowly (shows "sweating"), Mark and Mike are alive, Nate is buried and out
+of it with 2 capped holes (shows the net-double-referencing "dead" line):
+```
+MHI2|Mike~Mark~Noah~Nate|18.7~4.9~10.3~14.2|U|111111|535565465553655536434454355443544435534464365453545436834564465453645536434454354453445434435455354453445534424354244463455535545565355464555535564555554546455646463445443535345535564545443535445545864555453535455645543434446546546456643434446324325234532424345436536346653535556536536356546565554565564545325353332343352323325454342353452423536565553565563534........................................................................
+```
+
+## Spicy mode preview
+
+Same rounds-1-2 "alive" scenario as above (Mike leads modestly, everyone else still in it), but
+with the new **Spicy mode** flag turned on (`S.spicy`, toggled from Setup → Reality check by the
+editor — see the codec note below). Restoring this code shows the R-rated commentary pool
+(`SNARK_R` in the code) instead of the default PG-13 lines, and the Setup tab's "Spicy mode"
+toggle should read **On**.
+
+Spicy mode is tournament data now, not a per-device thing like dark mode — it lives in `S.spicy`,
+travels in the backup code (bumped the codec to `MHI3`; older `MHI1`/`MHI2` codes still load and
+just default to spicy off), and syncs to every viewer the moment the editor flips it. Content is
+crude/roasting per explicit direction, not actual profanity.
+
+```
+MHI3|Mike~Mark~Noah~Nate|18.7~4.9~10.3~14.2|U|111111|S|535565465553655536434454355443544435534464365453545436534564465453645536434454354453445434435455354453445534535465355463455535545565355464555535................................................................................................................................................................................................................................................................................................
+```

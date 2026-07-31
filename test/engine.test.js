@@ -273,6 +273,21 @@ reset();
      KEYS.every(k => typeof snarkLine(k) === 'string' && snarkLine(k).length > 0));
   ok('every bucket has a decent-sized pool of lines to draw from (at least 6, for real variety)',
      Object.keys(SNARK).every(bucket => SNARK[bucket].length >= 6));
+  ok('the spicy (R-rated) pool covers the same buckets with the same minimum variety',
+     Object.keys(SNARK).every(bucket => SNARK_R[bucket] && SNARK_R[bucket].length >= 6));
+
+  ok('spicy mode off by default', S.spicy === false);
+  const mildLines = KEYS.map(snarkLine);
+  S.spicy = true;
+  const spicyLines = KEYS.map(snarkLine);
+  ok('toggling spicy mode changes the commentary actually shown',
+     mildLines.some((l, i) => l !== spicyLines[i]));
+  S.spicy = false;
+
+  toggleSpicy();
+  ok('toggleSpicy flips S.spicy on for the editor', S.spicy === true);
+  toggleSpicy();
+  ok('toggleSpicy flips S.spicy back off', S.spicy === false);
 
   const html = viewStand();
   ok('Standings shows a "Reality check" card before the tournament is complete', html.includes('Reality check'));
@@ -461,10 +476,29 @@ S.players.C.index = 10.4; S.locked = true; S.tees[3] = 0; S.tees[6] = 2; _rc = {
   ok('garbage is rejected', decode('hello world') === null);
   ok('truncated codes are rejected', decode('MHI2|a|1|L|111111|short') === null);
 
-  const legacy = 'MHI1|' + code.split('|').slice(1, 4).join('|') + '|' + code.split('|')[5];
+  const parts = code.split('|');
+  const legacy = 'MHI1|' + parts.slice(1, 4).join('|') + '|' + parts[6];
   const lg = decode(legacy);
   ok('legacy MHI1 codes still load', !!lg);
-  if (lg) eq('legacy codes fall back to default tees', lg.tees, dfltTees());
+  if (lg) {
+    eq('legacy codes fall back to default tees', lg.tees, dfltTees());
+    eq('legacy codes fall back to non-spicy', lg.spicy, false);
+  }
+
+  const legacy2 = 'MHI2|' + parts.slice(1, 5).join('|') + '|' + parts[6];
+  const lg2 = decode(legacy2);
+  ok('legacy MHI2 codes still load', !!lg2);
+  if (lg2) {
+    eq('legacy MHI2 codes keep their tee selections', lg2.tees, S.tees);
+    eq('legacy MHI2 codes fall back to non-spicy', lg2.spicy, false);
+  }
+
+  S.spicy = true; _rc = {}; _pc = {};
+  const spicyCode = encode(S);
+  ok('spicy flag is carried in the code', spicyCode.split('|')[5] === 'S');
+  const spicyBack = decode(spicyCode);
+  eq('spicy flag survives the round trip', spicyBack.spicy, true);
+  S.spicy = false; _rc = {}; _pc = {};
 }
 
 section('Storage fallback');
@@ -678,7 +712,12 @@ try {
   ok('viewer does not see the restore section', !/Restore from a code/.test(viewerHtml));
   ok('viewer does not see the erase-scores button', !/Erase all scores/.test(viewerHtml));
   ok('viewer does not see the lock/unlock button', !/Lock handicaps for the trip/.test(viewerHtml));
+  ok('viewer does not see the spicy-mode toggle', !/Spicy mode/.test(viewerHtml));
   ok('viewer still sees the appearance/dark-mode card', /Appearance/.test(viewerHtml) && /Dark mode/.test(viewerHtml));
+
+  const spicyBefore = S.spicy;
+  toggleSpicy();
+  eq('toggleSpicy is a no-op for a viewer', S.spicy, spicyBefore);
 } finally {
   EDITOR = true;
   S.tab = 'stand';
