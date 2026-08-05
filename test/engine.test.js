@@ -74,13 +74,20 @@ section('Course handicaps — spreadsheet Pips rows, longest tees');
 
 // These are the values from the owner's spreadsheet, which used the longer tee at Bear Dance.
 // Indexes here are the tee index within ROUNDS[n-1].tees.
+//
+// Round 6 is a deliberate exception: the spreadsheet's Colorado National "Copper" entry
+// (68.3/119/6087) turned out to be a mislabeled transcription of the course's real "Silver" tee,
+// discovered against the group's actual official scorecard after the trip. The real "Copper" tee
+// (what was actually played) is 70.8/125/5420 — see the ROUNDS round-6 tees array and the
+// matching CLAUDE.md note. R6's want values below are the corrected, as-played numbers, not the
+// original (buggy) spreadsheet transcription.
 const SHEET = {
   1: { tee: 2, want: { A: 17, B: 3, C: 8, D: 12 } },  // White/Blue
   2: { tee: 1, want: { A: 18, B: 3, C: 9, D: 13 } },
   3: { tee: 1, want: { A: 19, B: 5, C: 10, D: 14 } },
   4: { tee: 1, want: { A: 19, B: 3, C: 9, D: 13 } },
   5: { tee: 1, want: { A: 18, B: 3, C: 9, D: 13 } },
-  6: { tee: 1, want: { A: 15, B: 1, C: 7, D: 11 } }
+  6: { tee: 1, want: { A: 19, B: 4, C: 10, D: 14 } }
 };
 reset();
 for (const n of Object.keys(SHEET)) {
@@ -91,8 +98,8 @@ for (const n of Object.keys(SHEET)) {
 section('Course handicaps — current defaults (Bear Dance moved to White)');
 reset();
 eq('R1 defaults on White 6085', KEYS.map(k => ch(k, R(1))), [15, 1, 7, 11]);
-ok('every default tee is the "closest to 6200" option',
-   ROUNDS.every(r => r.tees[r.dflt].pos === 'closest to 6200'));
+ok('every default tee is the "closest to 6200" option, except round 6\'s confirmed as-played override',
+   ROUNDS.every(r => r.n === 6 ? r.tees[r.dflt].pos === 'as played' : r.tees[r.dflt].pos === 'closest to 6200'));
 
 // ---------------------------------------------------------------- stroke allocation
 

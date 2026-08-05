@@ -209,7 +209,7 @@ viewer from the editor's device, which is the opposite of what was asked for.
 | Full handicap allocation, not relative to low man | Matches the source spreadsheet exactly, verified across 432 holes. |
 | Round pairings rotate front/back in rounds 2 and 4 | Confirmed by the user against ambiguous spreadsheet wording. See SPEC. |
 | Max net double bogey applies in **every** round | User override; the spreadsheet only stated it for rounds 4–6. |
-| Default tee = "closest to 6200" for all six rounds | Includes Bear Dance White, changed from the spreadsheet's White/Blue. |
+| Default tee = "closest to 6200" for all six rounds, **except round 6** | Includes Bear Dance White, changed from the spreadsheet's White/Blue. Round 6 (Colorado National) is a deliberate exception, `pos: "as played"` — see the Verification status note below on the Copper/Silver mislabeling found after the trip. Its default tee is picked because it's what was actually played, not because it's closest to 6200 (it isn't — 5420 yds). |
 | Tees lock once any score exists in that round | Prevents mid-round changes silently rewriting every handicap. |
 | Rules panel (`S.rules`) starts open in `blank()`, but `go()` force-collapses it on every re-entry to Play from another tab | The `blank()` default of `true` is a vestige of an earlier collapsed-by-default version that was invisible to a first-time user — discoverability beat screen economy. That still governs the very first time a fresh install lands on Play. But `S.rules` persists across tab switches like the rest of `S`, so without the `go()` guard it would silently stay expanded (or collapsed) indefinitely based on whatever it was last set to. User override: closed is now the expected state every time you arrive at Play from elsewhere, even the first time — same "manual state only holds while you stay on the tab" pattern as `tripSel` above, not tournament data, so no `if(!EDITOR)` guard needed. |
 | Trip tab has no embedded/live map, no editable schedule | Live map/traffic needs a runtime network call, which breaks the offline/one-file rule. Instead a "Directions" button deep-links to Apple Maps. `SCHEDULE` is static like `ROUNDS` — update it directly in the HTML (e.g. once the flight home time is known) rather than adding a Setup UI for it. |
@@ -240,7 +240,26 @@ database and match. `tools/verify_courses.py` re-runs the spreadsheet half of th
 data ever changes.
 
 Yardages vary by a few yards between sources. Yardage is display-only and never enters a
-calculation.
+calculation — **except this doesn't hold if the mismatch is bad enough to point at the wrong tee
+entirely**, which is exactly what happened at Colorado National (see below); a "few yards"
+mismatch is safe to ignore, a several-hundred-yard one is a sign the wrong row got transcribed.
+
+**Known correction — Colorado National, round 6 (found after the trip, from the group's actual
+scorecard):** the spreadsheet's "Copper" entry (68.3/119/6087 yds) was a mislabeled transcription
+of the course's real **Silver** tee. The real **Copper** tee — what the group actually played — is
+70.8/125/5420 yds, a materially shorter and differently-rated tee, not just an off-by-a-few-yards
+rounding difference. `Gold/Copper` (70.1/126/6444) was likewise actually `Gold/Silver`. The round-6
+`tees` array in `ROUNDS` has been corrected to the real course/scorecard names and numbers (now
+`Copper/Jade` / `Copper` / `Silver`), with `Copper` (index 1, still the default) holding the
+corrected as-played values. Verified this correction does **not** change the tournament outcome —
+recomputed round 6 with the corrected rating/slope and the points, standings, and champion (Mike,
+36 pts) all came out identical; raising everyone's course handicap by a similar amount preserved
+the relative net-score order. This is the one tee triple in the file that was *not* re-validated
+against BlueGolf after the fix (BlueGolf was the original — apparently also-wrong — source); it's
+sourced from the group's own photographed official scorecard instead, which is stronger evidence
+for what was actually on the ground that day. The other 5 courses' tee data have not been
+re-audited against physical scorecards — this fix was scoped to the one course flagged by the
+owner, not a full re-verification.
 
 ## Known open items
 
