@@ -1335,6 +1335,21 @@
     }
     function isCapped(rn, pk, h) { var a = rawNet(rn, pk, h); return a !== null && a > R(rn).pars[h] + 2 }
     function stbl(rn, pk, h) { var nv = net(rn, pk, h); if (nv === null) return null; return Math.max(0, R(rn).pars[h] + 2 - nv) }
+    /* USGA Handicap Differential for a completed round: (Adjusted Gross Score - Rating) * 113 /
+       Slope. Adjusted Gross Score is the WHS net-double-bogey-capped gross total — net(rn,pk,h)
+       already applies that cap after subtracting handicap strokes, so adding the strokes back
+       (+pipsCached) recovers the capped *gross* total, not the net total. Returns null if the
+       round isn't fully scored; this is about what a player actually shot, not their configured
+       index (see the CLAUDE.md note on differentials vs. handicap for why those are not the same
+       thing and shouldn't be conflated). */
+    function differential(rn, pk) {
+      var r = R(rn), total = 0;
+      for (var h = 0; h < 18; h++) {
+        var nv = net(rn, pk, h); if (nv === null) return null;
+        total += nv + pipsCached(pk, r)[h];
+      }
+      return Math.round((total - r.rating) * 113 / r.slope * 10) / 10;
+    }
     function segHoles(seg) { return seg === "F" ? [0, 9] : seg === "B" ? [9, 18] : [0, 18] }
 
     function teamNet(rn, tm, h) {
@@ -1966,17 +1981,18 @@
       for (var i = 1; i <= 9; i++)out += '<th>' + i + '</th>';
       out += '<th class="tot">Out</th>';
       for (var i2 = 10; i2 <= 18; i2++)out += '<th>' + i2 + '</th>';
-      out += '<th class="tot">In</th><th class="tot">Tot</th></tr>';
-      out += '<tr><th class="nm">Par</th>' + cells(r.pars, 0, 9) + '<th class="tot">' + sum(r.pars, 0, 9) + '</th>' + cells(r.pars, 9, 18) + '<th class="tot">' + sum(r.pars, 9, 18) + '</th><th class="tot">' + r.par + '</th></tr>';
-      out += '<tr><th class="nm">Index</th>' + cells(r.idx, 0, 9) + '<th class="tot"></th>' + cells(r.idx, 9, 18) + '<th class="tot"></th><th class="tot"></th></tr></thead><tbody>';
+      out += '<th class="tot">In</th><th class="tot">Tot</th><th class="tot">Diff</th></tr>';
+      out += '<tr><th class="nm">Par</th>' + cells(r.pars, 0, 9) + '<th class="tot">' + sum(r.pars, 0, 9) + '</th>' + cells(r.pars, 9, 18) + '<th class="tot">' + sum(r.pars, 9, 18) + '</th><th class="tot">' + r.par + '</th><th class="tot"></th></tr>';
+      out += '<tr><th class="nm">Index</th>' + cells(r.idx, 0, 9) + '<th class="tot"></th>' + cells(r.idx, 9, 18) + '<th class="tot"></th><th class="tot"></th><th class="tot"></th></tr></thead><tbody>';
 
       var order = r.teams ? [r.teams[0][0], r.teams[0][1], r.teams[1][0], r.teams[1][1]] : KEYS;
       order.forEach(function (k) {
         var isStbl = (r.fmt === "singles-stbl" || r.fmt === "nassau-bb-stbl");
+        var diff = differential(r.n, k);
         out += '<tr><td class="nm">' + esc(S.players[k].name) + '<br><span style="font-weight:400;color:var(--ink3);font-size:10px">ch ' + ch(k, r) + '</span></td>';
-        out += rowCells(r, k, 0, 9, "net") + '<td class="tot">' + segSum(r, k, 0, 9) + '</td>' + rowCells(r, k, 9, 18, "net") + '<td class="tot">' + segSum(r, k, 9, 18) + '</td><td class="tot">' + segSum(r, k, 0, 18) + '</td></tr>';
+        out += rowCells(r, k, 0, 9, "net") + '<td class="tot">' + segSum(r, k, 0, 9) + '</td>' + rowCells(r, k, 9, 18, "net") + '<td class="tot">' + segSum(r, k, 9, 18) + '</td><td class="tot">' + segSum(r, k, 0, 18) + '</td><td class="tot"></td></tr>';
         out += '<tr><td class="nm" style="font-weight:400;color:var(--ink3);font-size:10.5px">' + (isStbl ? "pts / gross" : "gross") + '</td>';
-        out += rowCells(r, k, 0, 9, isStbl ? "stbl" : "gross") + '<td class="tot gr">' + segSumG(r, k, 0, 9, isStbl) + '</td>' + rowCells(r, k, 9, 18, isStbl ? "stbl" : "gross") + '<td class="tot gr">' + segSumG(r, k, 9, 18, isStbl) + '</td><td class="tot gr">' + segSumG(r, k, 0, 18, isStbl) + '</td></tr>';
+        out += rowCells(r, k, 0, 9, isStbl ? "stbl" : "gross") + '<td class="tot gr">' + segSumG(r, k, 0, 9, isStbl) + '</td>' + rowCells(r, k, 9, 18, isStbl ? "stbl" : "gross") + '<td class="tot gr">' + segSumG(r, k, 9, 18, isStbl) + '</td><td class="tot gr">' + segSumG(r, k, 0, 18, isStbl) + '</td><td class="tot gr">' + (diff === null ? "—" : diff) + '</td></tr>';
       });
       out += '</tbody></table></div></div>';
 

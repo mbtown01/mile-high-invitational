@@ -147,6 +147,29 @@ reset();
 }
 reset();
 
+section('Handicap Differential');
+reset();
+eq('differential is null before the round is complete', differential(1, 'A'), null);
+
+for (const k of KEYS) for (let h = 0; h < 18; h++) S.scores[1][k][h] = R(1).pars[h] + pipsCached(k, R(1))[h];
+eq('at net par, differential = (par + course handicap - rating) * 113 / slope', differential(1, 'A'), 16.9);
+{
+  const html = viewCard();
+  ok('Scorecard shows a "Diff" column header', html.includes('>Diff<'));
+  ok('Scorecard shows the computed differential value for a completed round', html.includes('>16.9<'));
+}
+reset();
+
+{
+  const r = R(3), h = 0, pips = pipsCached('A', r)[h], par = r.pars[h];
+  for (const k of KEYS) for (let hh = 0; hh < 18; hh++) S.scores[3][k][hh] = R(3).pars[hh] + pipsCached(k, R(3))[hh];
+  S.scores[3]['A'][h] = par + 2 + pips; // exactly at the net double bogey cap
+  const atCap = differential(3, 'A');
+  S.scores[3]['A'][h] = par + 2 + pips + 5; // blown up well past the cap
+  eq('strokes beyond the net double bogey cap do not change the differential, same capping rule as net scoring elsewhere', differential(3, 'A'), atCap);
+}
+reset();
+
 // ---------------------------------------------------------------- round formats
 
 section('Round formats');
